@@ -56,3 +56,35 @@ bool platform_blink_start(uint32_t period_ms);
 // гасит светодиод и возвращает число переключений с запуска
 uint32_t platform_blink_stop(void);
 
+
+
+/// TASK 3.2.2 /// START ///
+// занят ли АЦП захватом
+bool platform_adc_busy(void);
+
+// Максимально-допустимое число отсчётов
+#define PLATFORM_CAPTURE_MAX 2000
+// захват count отсчётов GP26 по будильнику с периодом period_us;
+// false — АЦП занят или count больше PLATFORM_CAPTURE_MAX
+bool platform_capture_start(uint32_t count, uint32_t period_us);
+// Проверка готовности захвата (захват запускали, и набраны все отсчёты)
+bool platform_capture_done(void);  
+
+// Структура со значениями результатов отсчётов
+typedef struct {
+    const uint16_t *samples;    // Ссылка на массив static uint16_t capture_samples[PLATFORM_CAPTURE_MAX];
+    uint32_t count;             // Количество отсчётов (capture_count)
+    uint32_t period_us;         // Период отсчёта (capture_period_us)
+    uint32_t min_interval_us;   // Минимальное  время одного отсчёта (capture_times[PLATFORM_CAPTURE_MAX])
+    uint32_t max_interval_us;   // Максимальное время одного отсчёта (capture_times[PLATFORM_CAPTURE_MAX])
+    float handler_percent;      // доля обработчика — его общее время в процентах от времени между первым и последним отсчётом 
+} platform_capture_t;
+
+// Вернуть значения отсчётов по будильнику
+// итог захвата по будильнику: отсчёты, разброс интервалов
+// и доля времени ядра внутри обработчика, в процентах
+void platform_capture_get(platform_capture_t *capture);
+/// TASK 3.2.2 /// END ///
+
+
+

@@ -43,12 +43,6 @@ static uint32_t platform_buttons[BUTTONS_COUNT];
 
 
 
-// Апаратный Таймер мигания светодиода
-static repeating_timer_t blink_timer;   // таймер светодиода
-static bool blink_running;              // мигание таймера запущено
-static volatile bool blink_on;          // светодиод горит
-static volatile uint32_t blink_toggles; // количество миганий от старта таймера
-
 
 
 
@@ -247,6 +241,12 @@ uint32_t platform_charge_pin(void) {
 }
 
 
+/// TASK 3.2.1 /// blink_timer /// START ///
+// Апаратный Таймер мигания светодиода
+static repeating_timer_t blink_timer;   // таймер светодиода
+static bool blink_running;              // мигание таймера запущено
+static volatile bool blink_on;          // светодиод горит
+static volatile uint32_t blink_toggles; // количество миганий от старта таймера
 
 
 // обработчик будильника индикатора (Вызывает данную функцию прерывание)
@@ -289,6 +289,134 @@ uint32_t platform_blink_stop(void) {
     platform_led_set(blink_on); // Выключить светодиод специальной функцией (моей)
     return blink_toggles;       // Количество морганий светодиода
 }
+/// TASK 3.2.1 /// blink_timer ///  END ///
+
+
+
+
+/// TASK 3.2.2 /// capture_timer /// START ///
+// кто сейчас работает с АЦП; меняют и функции, и обработчики прерываний
+typedef enum {
+    ADC_FREE,       // 0 - Порт свободен
+    ADC_CAPTURE,    // 1 - Порт занят
+} adc_user_t;
+
+// Информация о состоянии (только для capture_timer, телеметрия эту фигню не трогает)
+static volatile adc_user_t adc_user;
+
+static repeating_timer_t capture_timer;                 // Таймер Захвата ADC_CHANNEL
+static uint16_t capture_samples[PLATFORM_CAPTURE_MAX];  // Значения регистров по напряжению (это не вольты)
+static uint32_t capture_times[PLATFORM_CAPTURE_MAX];    // Значение времени (time_32_us)
+static uint32_t capture_count;                          // Количество захватов (задаётся)
+static uint32_t capture_period_us;                      // Период захватов (задаётся)
+static volatile uint32_t capture_index;                 // Текущий номер захвата
+static volatile uint32_t capture_handler_us;            // Общее время, потраченное на захват
+
+// обработчик будильника захвата: (вызывает функцию прерывание)
+//  время и отсчёт, затем время своей работы
+static bool on_capture(repeating_timer_t *timer) {
+    uint32_t start_us = time_us_32();               // Запоминаем текущее время
+    capture_times[capture_index] = start_us;        // Сохраняем текущее время
+    capture_samples[capture_index] = adc_read();    // Сохраняем значение регистров (не напряжение)
+    capture_index++;                                // Увеличиваем текущий номер захвата
+    capture_handler_us += time_us_32() - start_us;  // Увеличиваем общее время обработки прерывания
+
+    // Проверка на окончание обработки по таймеру. true - работа не закончена
+    if (capture_index < capture_count) return true;
+
+    // захват окончен: АЦП свободен, будильник снимается
+    adc_user = ADC_FREE;    // АЦП свободен
+    return false;           // Работа закончена
+}
+
+// занят ли АЦП захватом
+bool platform_adc_busy(void) {
+    // platform_adc_busy(): АЦП не свободен
+    // проверка на занятость АЦП по флагу (ADC_CAPTURE - 1, ADC_FREE - 0)
+    //return (adc_user == ADC_CAPTURE) ? true : false;
+    return (bool)adc_user;
+}
+
+
+// захват count отсчётов GP26 по будильнику с периодом period_us;
+// false — АЦП занят или count больше PLATFORM_CAPTURE_MAX
+bool platform_capture_start(uint32_t count, uint32_t period_us) {
+    // Проверка на условия старта таймера прерываний
+    // АЦП не занят, количество отсчётов > 0 и < 2000, период больше 10
+    if (adc_user != ADC_FREE || count == 0 || count > PLATFORM_CAPTURE_MAX || period_us < 10) return false; 
+
+    adc_select_input(ADC_CHANNEL);  // Захват канала
+    capture_count = count;          // Количество отсчётов таймера
+    capture_period_us = period_us;  // Период таймера
+    capture_index = 0;              // Обнуляем индекс записей
+    capture_handler_us = 0;         // Обнуляем общее время прерываний
+    adc_user = ADC_CAPTURE;         // Флаг "АЦП занят"
+
+    // Запуск таймера
+    if (!add_repeating_timer_us(-(int64_t)period_us, on_capture, NULL, &capture_timer)) {
+        adc_user = ADC_FREE;    // таймер не запустился устанавливаем флаг "АЦП свободен"
+        return false;           // Возвращаем ошибку запуска таймера
+    }
+    return true;    // Всё норм, таймер запущен, "АЦП занят"
+}
+
+// Проверка готовности захвата (захват запускали, и набраны все отсчёты)
+bool platform_capture_done(void) {
+    // platform_capture_done(): захват запускали, и набраны все отсчёты
+    if (capture_index > 0 && capture_index == capture_count) return true;
+    else return false;  // либо не запускали (capture_index == 0), либо не все отсчёты
+}
+
+// Вернуть значения отсчётов по будильнику
+// итог захвата по будильнику: отсчёты, разброс интервалов
+// и доля времени ядра внутри обработчика, в процентах
+void platform_capture_get(platform_capture_t *capture) {
+    // platform_capture_get(): адрес отсчётов, их число и период;
+    // по разностям соседних времён — наименьший и наибольший интервал;
+    // доля обработчика — его общее время в процентах от времени между первым и последним отсчётом;
+    // у одного отсчёта интервалов нет, тогда всё это нули
+
+    // Проверка на окончание отсчёта (если отсчёты не начинались или не закончены)
+    if (!platform_capture_done()) return;   // ранний выход
+
+    capture->samples    = capture_samples;      // адрес отсчётов
+    capture->count      = capture_count;        // число отсчётов
+    capture->period_us  = capture_period_us;    // период отсчётов
+
+    if (capture_count == 1) {
+        // у одного отсчёта интервалов нет, тогда всё это нули
+        capture->min_interval_us = 0;
+        capture->max_interval_us = 0;
+        capture->handler_percent = 0;
+    } else { // отсчётов больше одного
+        // по разностям соседних времён — наименьший и наибольший интервал
+        uint32_t us1 = capture_times[0];        // Начальное значение (нулевое)
+        uint32_t us2 = capture_times[1];        // Текущее значение (первое)
+        uint32_t min_interval = us2 - us1;      // Время между нулевым и первым значением
+        uint32_t max_interval = min_interval;   // Время между нулевым и первым значением
+        us1 = capture_times[1];                 // Начальное значение на предыдущем цикле (первое)
+
+        // Цикл по времени (начиная со 2-го отсчёта)
+        for (uint32_t i = 2; i < capture_count; i++) {
+            // Текущее значение
+            us2 = capture_times[i];
+            // Находим минимальный интервал
+            if (us2 - us1 < min_interval) min_interval = us2 - us1;
+            // Находим максимальный интервал
+            if (us2 - us1 > max_interval) max_interval = us2 - us1;
+            // Предыдущее значение
+            us1 = capture_times[i];
+        }
+
+        capture->min_interval_us = min_interval; // Минимальное  время одного отсчёта
+        capture->max_interval_us = max_interval; // Максимальное время одного отсчёта
+
+        // доля обработчика — его общее время в процентах от времени между первым и последним отсчётом
+        capture->handler_percent = (float)capture_handler_us / (capture_times[capture_count - 1] - capture_times[0]) * 100.0f;
+    } // Количество отсчётов больше 1
+}
+/// TASK 3.2.2 /// capture_timer /// END ///
+
 
 
 

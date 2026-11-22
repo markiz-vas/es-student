@@ -387,18 +387,34 @@ static void cmd_button(const command_t *command) {
 /// TELEMETRY-TASK /// START ///
 // Считываем напряжение с вывода GP26 Канал АЦП 0
 static void cmd_get_voltage(const command_t *command) {
+    // get_voltage, get_temp, tm_start: АЦП занят — error: adc busy
+    if (platform_adc_busy()) {          // АЦП занят
+        printf("error: adc busy\n");    // Печать ошибки
+        return;                         // Ранний выход
+    }
     // напряжение на GP26 у platform, ответ voltage: <напряжение> V
     printf("voltage: %.3f V\n", platform_voltage_read());
 }
 
 // Считываем температуру с Канала АЦП 4
 static void cmd_get_temp(const command_t *command) {
+    // get_voltage, get_temp, tm_start: АЦП занят — error: adc busy
+    if (platform_adc_busy()) {          // АЦП занят
+        printf("error: adc busy\n");    // Печать ошибки
+        return;                         // Ранний выход
+    }
     // температура у platform, ответ temp: <температура> C
     printf("temp: %.1f C\n", platform_temp_read());
 }
 
 // Запустить возврат телеметрии, период в милисекундах (ms) должен быть больше 10 ms
 static void cmd_tm_start(const command_t *command) {
+    // get_voltage, get_temp, tm_start: АЦП занят — error: adc busy
+    if (platform_adc_busy()) {          // АЦП занят
+        printf("error: adc busy\n");    // Печать ошибки
+        return;                         // Ранний выход
+    }
+
     // период телеметрии по умолчанию (милисекунды)
     #define TELEMETRY_DEFAULT_PERIOD_MS 100
 
@@ -477,14 +493,14 @@ static void cmd_timer_blink_start(const command_t *command) {
         return; //ранний выход с ошибкой
     }
 
-    // Период светодиода
+    // Период 
     uint32_t period_ms;   // Сюда возвращается число
     // Проверка на число и перевод строки в число
     bool isNumber = parse_u32(command->argv[0], &period_ms);
 
     // Это число? или введена только команда calc_pi (argc = 1)
     if (isNumber) {
-        // Установить период светодиода (period_ms от 10 до 60000 ms)
+        // Запустить таймер с периодом (period_ms от 10 до 60000 ms)
         if (platform_blink_start(period_ms)) {
             printf("timer_blink: started, period %u ms\n", (unsigned)period_ms);
         }else {
@@ -508,7 +524,95 @@ static void cmd_timer_blink_stop(const command_t *command) {
 }
 /// REPEATING_TIMER BLINK /// END ///
 
+/// REPEATING_TIMER CAPTURE /// START ///
+// Запуск таймера считывания напряжений, делает <count> подсчётов с интервалом <period_us>
+static void cmd_cap_start(const command_t *command) {
+    // cmd_cap_start(): аргументов не два или не числа — error: usage cap_start <N> <period_us>
+    // N = 0, N > PLATFORM_CAPTURE_MAX или период меньше 10 мкс — error: N must be 1..2000, period_us at least 10
+    // идёт телеметрия или platform не начал захват — error: adc busy
+    // ответ capture: started, <N> samples, period <период> us
 
+    // Идёт предыдущий таймер
+    if (platform_adc_busy()) {          // АЦП занят
+        printf("error: adc busy\n");    // Печать ошибки
+        return;                         // Ранний выход
+    }
+    // Идёт телеметрия
+    if (telemetry_task_get_state() == TELEMETRY_STATE_RUN) {
+        printf("error: adc busy\n");    // Печать ошибки
+        return;                         // Ранний выход
+    }
+
+    // Аргументы <N> и <period_ms> обязательны
+    if (command->argc != 3) {
+        printf("error: usage cap_start <N> <period_us>\n"); //ошибка
+        return; //ранний выход с ошибкой
+    }
+
+    // Период и кол-во отсчётов
+    uint32_t count;         // Сюда возвращается число 0
+    uint32_t period_us;     // Сюда возвращается число 1
+    // Проверка на число и перевод строки в число
+    bool isNumber0 = parse_u32(command->argv[0], &count);
+    bool isNumber1 = parse_u32(command->argv[1], &period_us);
+
+    // Это число? или введена только команда calc_pi (argc = 1)
+    if (isNumber0 && isNumber1) {
+        // N = 0, N > PLATFORM_CAPTURE_MAX, или период меньше 10 мкс
+        if (count == 0 || count > PLATFORM_CAPTURE_MAX || period_us < 10) {
+            printf("error: N must be 1..2000, period_us at least 10\n"); //ошибка
+            return; //ранний выход с ошибкой
+        }
+
+        // Запустить таймер с отсчётами
+        if (platform_capture_start(count, period_us)) {
+            printf("capture: started, %u samples, period %u us\n", (unsigned)count, (unsigned)period_us);
+        }else {
+            printf("error: adc busy\n"); //ошибка
+        }    
+    } else {
+        // Второй и третий аргумент должен быть числом (число больше нуля)
+        printf("error: usage cap_start <N> <period_us>\n"); //ошибка
+    }
+}
+
+// Печать отсчётов напряжения (количество отсчётов, доля времени, значения регистров)
+static void cmd_cap_dump(const command_t *command) {
+    // cmd_cap_dump(): захвата не было — error: no capture
+    if (!platform_capture_done()) {
+        printf("error: no capture\n"); //ошибка
+            return; //ранний выход с ошибкой
+    }
+
+    // Структура со значениями результатов отсчётов
+    platform_capture_t capture;
+    // Вернуть значения отсчётов по будильнику
+    platform_capture_get(&capture);
+
+    // строка capture: <N> samples, period <период> us, interval <мин>..<макс> us, handler <доля> %
+    printf("capture: %u samples, period %u us, interval %u..%u us, handler %.2f %%\n", 
+        (unsigned)capture.count, (unsigned)capture.period_us, 
+        (unsigned)capture.min_interval_us, (unsigned)capture.max_interval_us, capture.handler_percent);
+
+    // коды строками cap: по 16 (первая от 0 до 15)
+    uint32_t start  = 0;
+    uint32_t finish = (capture.count > 15) ? 15 : capture.count-1;
+    // цикл по количеству отсчётов
+    while (start < capture.count) {
+        // Вывод 16 кодов в одной строке
+        printf("cap: ");
+        for (uint32_t i = start; i <= finish; i++) {
+            printf("%u", (unsigned)capture.samples[i]);
+            (i == finish) ? printf("\n") : printf(" ");
+        }
+        // Переход к следующим 16 кодам
+        start  += 16;
+        finish += 16;
+        // Проверка финиша на максимум
+        if (finish > capture.count-1) finish = capture.count-1;
+    }// while
+}
+/// REPEATING_TIMER CAPTURE /// END ///
 
 
 
@@ -534,6 +638,8 @@ const api_command_t api_commands[] = {
     {"charge_off"       , "turn off the voltage to the resistor GP22"           , cmd_charge_off        },  // Хватит заряжать конденсатор через резистр GP22
     {"timer_blink_start", "blink led by timer: timer_blink_start <period_ms>"   , cmd_timer_blink_start },  // Запуск таймера моргания светодиода с периодом переключений <period_ms>
     {"timer_blink_stop" , "stop timer blink, number of toggles"                 , cmd_timer_blink_stop  },  // Остановка таймера моргания светодиода, возврат количества переключений
+    {"cap_start"        , "capture adc by timer: cap_start <count> <period_us>" , cmd_cap_start         },  // Запуск таймера считывания напряжений, делает <count> подсчётов с интервалом <period_us>
+    {"cap_dump"         , "capture adc by timer: info by captures"              , cmd_cap_dump          },  // Печать отсчётов напряжения (количество отсчётов, доля времени, значения регистров)
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)
