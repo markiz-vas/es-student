@@ -590,7 +590,7 @@ static void cmd_cap_dump(const command_t *command) {
     platform_capture_get(&capture);
 
     // строка capture: <N> samples, period <период> us, interval <мин>..<макс> us, handler <доля> %
-    printf("capture: %u samples, period %u us, interval %u..%u us, handler %.2f %%\n", 
+    printf("capture: %u samples, period %u us, interval %u..%u us, handler %.1f %%\n", 
         (unsigned)capture.count, (unsigned)capture.period_us, 
         (unsigned)capture.min_interval_us, (unsigned)capture.max_interval_us, capture.handler_percent);
 

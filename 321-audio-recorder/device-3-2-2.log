@@ -44,7 +44,7 @@
    2.668 <-- capture: started, 1000 samples, period 125 us
    3.105 --> cap_dump
    3.120 <-- cap_dump
-   3.120 <-- capture: 1000 samples, period 125 us, interval 122..126 us, handler 1.64 %
+   3.120 <-- capture: 1000 samples, period 125 us, interval 122..126 us, handler 1.6 %
    3.120 <-- cap: 4 45 77 92 115 126 132 139 146 149 157 165 174 192 208 224
    3.120 <-- cap: 238 255 275 294 310 323 333 340 355 368 380 397 408 437 457 484
    3.120 <-- cap: 504 515 545 572 600 623 651 672 690 713 733 754 778 810 866 922
@@ -113,7 +113,7 @@
    4.680 <-- capture: started, 2000 samples, period 23 us
    5.133 --> cap_dump
    5.133 <-- cap_dump
-   5.133 <-- capture: 2000 samples, period 23 us, interval 4..44 us, handler 8.86 %
+   5.133 <-- capture: 2000 samples, period 23 us, interval 4..44 us, handler 8.9 %
    5.133 <-- cap: 74 161 237 306 368 426 476 511 553 590 616 650 684 705 716 746
    5.148 <-- cap: 767 780 794 808 818 832 838 848 854 865 872 875 884 885 890 896
    5.148 <-- cap: 898 901 907 908 910 916 918 913 908 928 921 925 932 925 934 936
