@@ -30,7 +30,7 @@
 #include "pi-task/pi-task.h"
 // заголовочный файл задачи телеметрии
 #include "telemetry-task/telemetry-task.h"
-// заголовочный файл Модуль работы с железом (gpio_, stdio_, adc_)
+// заголовочный файл Модуль работы с железом (gpio_, stdio_, adc_, _repeating_timer)
 #include "platform/platform.h"
 
 
@@ -463,26 +463,77 @@ static void cmd_charge_off(const command_t *command) {
 
 
 
+/// REPEATING_TIMER BLINK /// START ///
+// Запуск таймера моргания светодиода с периодом переключений <period_ms>
+static void cmd_timer_blink_start(const command_t *command) {
+    // cmd_timer_blink_start(): аргумент не один или не число — error: usage
+    // platform не принял период — error: period_ms must be 10..60000
+    // задачу светодиода — в состояние «выключен» (делает функция platform_blink_stop, которую запускает platform_blink_start)
+    // ответ timer_blink: started, period <период> ms
+    
+    // Аргумент <period_ms> обязателен
+    if (command->argc != 2) {
+        printf("error: usage timer_blink_start <period_ms>\n"); //ошибка
+        return; //ранний выход с ошибкой
+    }
+
+    // Период светодиода
+    uint32_t period_ms;   // Сюда возвращается число
+    // Проверка на число и перевод строки в число
+    bool isNumber = parse_u32(command->argv[0], &period_ms);
+
+    // Это число? или введена только команда calc_pi (argc = 1)
+    if (isNumber) {
+        // Установить период светодиода (period_ms от 10 до 60000 ms)
+        if (platform_blink_start(period_ms)) {
+            printf("timer_blink: started, period %u ms\n", (unsigned)period_ms);
+        }else {
+            printf("error: period_ms must be 10..60000\n"); //ошибка
+        }    
+    } else {
+        // Второй аргумент должен быть числом (число больше нуля)
+        printf("error: usage timer_blink_start <period_ms>\n"); //ошибка
+        //printf("error: usage timer_blink_start <period_ms> [%s]\n", command->argv[0]);
+    }
+}
+
+// Остановка таймера моргания светодиода, возврат количества переключений
+static void cmd_timer_blink_stop(const command_t *command) {
+    // cmd_timer_blink_stop(): ответ timer_blink: stopped, <число> toggles
+
+    // Останавливаем таймер и возвращаем количество переключений
+    uint32_t blink_toggles = platform_blink_stop();
+    // Вывод 
+    printf("timer_blink: stopped, %u toggles\n", (unsigned)blink_toggles);
+}
+/// REPEATING_TIMER BLINK /// END ///
+
+
+
+
+
 // Массив команд для декодирования COM-порта
 const api_command_t api_commands[] = {
-    // "имя команды"    , "описание команды (латиница!)"                , функция-обратный вызов},  // Описание команды (кирилица!)
-    {"info"             , "device passport [device, firmware, all]"     , cmd_info              },  // Паспорт устройства (2-й аргумент - паспорт проекта)
-    {"uptime"           , "time since reset"                            , cmd_uptime            },  // Печатает монотонное время прибора, в миллисекундах
-    {"led_enable"       , "enable led (on)"                             , cmd_led_enable        },  // Включить светодиод (горит)
-    {"led_disable"      , "disable led (off)"                           , cmd_led_disable       },  // Выключить светодиод (потух)
-    {"led_blink"        , "make led blink (period in ms)"               , cmd_led_blink         },  // Моргание светодиода (моргает)
-    {"led_period"       , "set period blink in ms: led_period (ms)"     , cmd_led_period        },  // Установить период светодиода в милисекундах (ms)
-    {"button"           , "button status and count of presses"          , cmd_button            },  // Состояние кнопки и число нажатий
-    {"pi_start"         , "start calculate pi: pi_start [terms]"        , cmd_pi_start          },  // Старт вычисления  π 
-    {"pi"               , "print pi and time calc in ms"                , cmd_pi                },  // Печатает значение π и время расчёта в миллисекундах
-    {"profiling"        , "print all stopwatches [id_stopwatch]"        , cmd_profiling         },  // Выводит результаты всех заведённых секундомеров с момента сброса [Выбранного секундомера]
-    {"profiling_reset"  , "reset all stopwatches [id_stopwatch]"        , cmd_profiling_reset   },  // Сбрасывает результаты всех секундомеров [Выбранного секундомера]
-    {"get_voltage"      , "voltage on GP26, ADC input 0"                , cmd_get_voltage       },  // Считываем напряжение с вывода GP26 Канал АЦП 0
-    {"get_temp"         , "chip temperature, degrees Celsius"           , cmd_get_temp          },  // Считываем температуру с Канала АЦП 4
-    {"tm_start"         , "start telemetry [<period_ms>] > 10 ms"       , cmd_tm_start          },  // Запустить возврат телеметрии, период в милисекундах (ms) должен быть больше 10 ms
-    {"tm_stop"          , "start telemetry"                             , cmd_tm_stop           },  // Остановить возврат телеметрии
-    {"charge_on"        , "turn on  the voltage to the resistor GP22"   , cmd_charge_on         },  // Начать заряжать конденсатор через резистр GP22
-    {"charge_off"       , "turn off the voltage to the resistor GP22"   , cmd_charge_off        },  // Хватит заряжать конденсатор через резистр GP22
+    // "имя команды"    , "описание команды (латиница!)"                        , функция-обратный вызов},  // Описание команды (кирилица!)
+    {"info"             , "device passport [device, firmware, all]"             , cmd_info              },  // Паспорт устройства (2-й аргумент - паспорт проекта)
+    {"uptime"           , "time since reset"                                    , cmd_uptime            },  // Печатает монотонное время прибора, в миллисекундах
+    {"led_enable"       , "enable led (on)"                                     , cmd_led_enable        },  // Включить светодиод (горит)
+    {"led_disable"      , "disable led (off)"                                   , cmd_led_disable       },  // Выключить светодиод (потух)
+    {"led_blink"        , "make led blink (period in ms)"                       , cmd_led_blink         },  // Моргание светодиода (моргает)
+    {"led_period"       , "set period blink in ms: led_period (ms)"             , cmd_led_period        },  // Установить период светодиода в милисекундах (ms)
+    {"button"           , "button status and count of presses"                  , cmd_button            },  // Состояние кнопки и число нажатий
+    {"pi_start"         , "start calculate pi: pi_start [terms]"                , cmd_pi_start          },  // Старт вычисления  π 
+    {"pi"               , "print pi and time calc in ms"                        , cmd_pi                },  // Печатает значение π и время расчёта в миллисекундах
+    {"profiling"        , "print all stopwatches [id_stopwatch]"                , cmd_profiling         },  // Выводит результаты всех заведённых секундомеров с момента сброса [Выбранного секундомера]
+    {"profiling_reset"  , "reset all stopwatches [id_stopwatch]"                , cmd_profiling_reset   },  // Сбрасывает результаты всех секундомеров [Выбранного секундомера]
+    {"get_voltage"      , "voltage on GP26, ADC input 0"                        , cmd_get_voltage       },  // Считываем напряжение с вывода GP26 Канал АЦП 0
+    {"get_temp"         , "chip temperature, degrees Celsius"                   , cmd_get_temp          },  // Считываем температуру с Канала АЦП 4
+    {"tm_start"         , "start telemetry [<period_ms>] > 10 ms"               , cmd_tm_start          },  // Запустить возврат телеметрии, период в милисекундах (ms) должен быть больше 10 ms
+    {"tm_stop"          , "start telemetry"                                     , cmd_tm_stop           },  // Остановить возврат телеметрии
+    {"charge_on"        , "turn on  the voltage to the resistor GP22"           , cmd_charge_on         },  // Начать заряжать конденсатор через резистр GP22
+    {"charge_off"       , "turn off the voltage to the resistor GP22"           , cmd_charge_off        },  // Хватит заряжать конденсатор через резистр GP22
+    {"timer_blink_start", "blink led by timer: timer_blink_start <period_ms>"   , cmd_timer_blink_start },  // Запуск таймера моргания светодиода с периодом переключений <period_ms>
+    {"timer_blink_stop" , "stop timer blink, number of toggles"                 , cmd_timer_blink_stop  },  // Остановка таймера моргания светодиода, возврат количества переключений
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)

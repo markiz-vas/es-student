@@ -43,6 +43,15 @@ static uint32_t platform_buttons[BUTTONS_COUNT];
 
 
 
+// Апаратный Таймер мигания светодиода
+static repeating_timer_t blink_timer;   // таймер светодиода
+static bool blink_running;              // мигание таймера запущено
+static volatile bool blink_on;          // светодиод горит
+static volatile uint32_t blink_toggles; // количество миганий от старта таймера
+
+
+
+
 
 // Инициализация, настраивает вывод на выход и гасит/зажигает светодиод
 static void f_led_init(void) {
@@ -236,4 +245,50 @@ void platform_charge_set(bool on) {
 uint32_t platform_charge_pin(void) {
     return CHARGE_PIN;
 }
+
+
+
+
+// обработчик будильника индикатора (Вызывает данную функцию прерывание)
+static bool on_blink(repeating_timer_t *timer)
+{
+    blink_on = !blink_on;           // Флаг Погасили/Зажкли
+  //gpio_put(LED_PIN, blink_on);    // Сменили напряжение на выходе светодиода
+    platform_led_set(blink_on);     // Включить светодиод специальной функцией (моей)
+    blink_toggles++;                // Увеличили счётчик количества переключений
+
+    // true — вызвать снова через тот же период
+    return true;
+}
+
+// индикатор: светодиод мигает по будильнику, независимо от суперцикла;
+// false — период меньше 10 мс или больше 60 000 мс
+bool platform_blink_start(uint32_t period_ms) {
+    // Проверка на корректность периода
+    if (period_ms < 10 || period_ms > 60000) return false;
+
+    // Остановка предыдущего таймера, вне зависимости был ли он запущен, и гасим светодиод
+    platform_blink_stop();  // Остановка таймера (без обработки количества морганий)
+    blink_toggles = 0;      // Обнуление количество морганий светодиодов
+
+    // Запуск нового таймера (с обработчиком по прерыванию "on_blink")
+    // минус перед периодом — отсчитывать от начала прошлого вызова
+    blink_running = add_repeating_timer_ms(-(int32_t)period_ms, on_blink, NULL, &blink_timer);
+    return blink_running;
+}
+
+// гасит светодиод и возвращает число переключений с запуска
+uint32_t platform_blink_stop(void) {
+    if (blink_running) {                        // Если таймер запущен
+        cancel_repeating_timer(&blink_timer);   // Отключить таймер
+        blink_running = false;                  // Флаг работающего таймера
+    }
+
+    blink_on = false;           // Флаг "Светодиод выключен"
+  //gpio_put(LED_PIN, 0);       // Снять с выхода напряжение
+    platform_led_set(blink_on); // Выключить светодиод специальной функцией (моей)
+    return blink_toggles;       // Количество морганий светодиода
+}
+
+
 

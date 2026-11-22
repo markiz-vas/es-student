@@ -48,3 +48,11 @@ uint32_t platform_adc_temp_channel(void);
 void platform_charge_set(bool on);
 // возвращает номер пина ризистора
 uint32_t platform_charge_pin(void);
+
+
+// индикатор: светодиод мигает по будильнику, независимо от суперцикла;
+// false — период меньше 10 мс или больше 60 000 мс
+bool platform_blink_start(uint32_t period_ms);
+// гасит светодиод и возвращает число переключений с запуска
+uint32_t platform_blink_stop(void);
+
