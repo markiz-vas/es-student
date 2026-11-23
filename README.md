@@ -32,4 +32,4 @@
 2026-11-17 з3.1 Управление периферией (п3.1.5 Исследование RC-цепи) (τ = R·C, charge_on, charge_off, rc.py, rc.csv, rc.png и rc.log)
 2026-11-22 з3.2 Периферия памяти и времени (п3.2.1 Индикатор записи) (add_repeating_timer_ms(), repeating_timer_t, timer_blink_start, timer_blink_stop)
 2026-11-22 з3.2 Периферия памяти и времени (п3.2.2 Захват по таймеру) (platform_capture_t, platform_adc_busy, platform_capture_start, platform_capture_done, platform_capture_get, cmd_cap_start, cmd_cap_dump)
-
+2026-11-23 з3.2 Периферия памяти и времени (п3.2.3 Захват блока через DMA) ()
