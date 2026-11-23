@@ -44,6 +44,7 @@ add_library(platform STATIC
 target_link_libraries(platform PRIVATE
     pico_stdlib             # основная библиотека SDK
     hardware_adc            # для измерения напряжения на плате (АЦП)
+    hardware_dma            # для подключения контролера (DMA - Direct Memory Access — прямой доступ к памяти)
     # pico_cyw43_arch_none  # pico_w #  # we need Wifi to access the GPIO, but we don't need anything else
 )
 
@@ -58,12 +59,13 @@ target_include_directories(platform PUBLIC
 # логика прибора: задачи и команды, без SDK
 add_library(logic STATIC
     # исходники api, led-task, button-task, pi-task и др.
-    logic/api/api.c
-    logic/api/api-callbacks.c
-    logic/button-task/button-task.c
-    logic/led-task/led-task.c
-    logic/pi-task/pi-task.c
-    logic/telemetry-task/telemetry-task.c
+    logic/api/api.c                         # протокол usb-COM_port
+    logic/api/api-callbacks.c               # команды и вызов обработчиков (printf)
+    logic/button-task/button-task.c         # задача кнопок
+    logic/led-task/led-task.c               # задача светодиода
+    logic/pi-task/pi-task.c                 # задача вычисления пи
+    logic/telemetry-task/telemetry-task.c   # задача телеметрии
+    logic/block-task/block-task.c           # задача заполнения буфера
 )
 
 # путь к заголовкам — папка logic

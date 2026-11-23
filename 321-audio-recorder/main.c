@@ -12,6 +12,8 @@
 #include "pi-task/pi-task.h"
 // заголовочный файл задачи телеметрии
 #include "telemetry-task/telemetry-task.h"
+// заголовочный файл задача захвата блока: запускает захват блока отсчётов через DMA
+#include "block-task/block-task.h"
 // заголовочный файл для лога ошибок #include "logging\log.h"
 #include "logging/log.h"
 // заголовочный файл лога информации о приборе // заголовочный файл паспорта прошивки
@@ -99,6 +101,7 @@ enum stopwatch_t {
     STOPWATCH_BUTTON    = 4,  // button
     STOPWATCH_PI        = 5,  // pi
     STOPWATCH_TELEMETRY = 6,  // telemetry  
+    STOPWATCH_BLOCK_TASK= 7,  // block_task
 };
 
 
@@ -145,16 +148,17 @@ int main()
     // profiling //
     // Создаём глобальный секундомер, запоминаем начальное показание часов для профилирования
     // profiling_global_init();
-    profiling_stopwatch_init(STOPWATCH_GLOBAL   , "global"      ); // Используется для возврата значений (вычислений в нём нет)
+    profiling_stopwatch_init(STOPWATCH_GLOBAL       , "global"      ); // Используется для возврата значений (вычислений в нём нет)
     
     // profiling //
     // Создаём Секундомер по количеству STOPWATCH_QTY [1 - STOPWATCH_QTY+1] // profiling.h
-    profiling_stopwatch_init(STOPWATCH_LOOP     , "loop"        ); 
-    profiling_stopwatch_init(STOPWATCH_COMMAND  , "command"     ); 
-    profiling_stopwatch_init(STOPWATCH_LED      , "led"         ); 
-    profiling_stopwatch_init(STOPWATCH_BUTTON   , "button"      ); 
-    profiling_stopwatch_init(STOPWATCH_PI       , "pi"          ); 
-    profiling_stopwatch_init(STOPWATCH_TELEMETRY, "telemetry"   );
+    profiling_stopwatch_init(STOPWATCH_LOOP         , "loop"        ); 
+    profiling_stopwatch_init(STOPWATCH_COMMAND      , "command"     ); 
+    profiling_stopwatch_init(STOPWATCH_LED          , "led"         ); 
+    profiling_stopwatch_init(STOPWATCH_BUTTON       , "button"      ); 
+    profiling_stopwatch_init(STOPWATCH_PI           , "pi"          ); 
+    profiling_stopwatch_init(STOPWATCH_TELEMETRY    , "telemetry"   );
+    profiling_stopwatch_init(STOPWATCH_BLOCK_TASK   , "block_task"  );
 
     // text-protocol //
     // Инициализация протокола через usb
@@ -198,6 +202,12 @@ int main()
         profiling_start(STOPWATCH_TELEMETRY);
         telemetry_task_handle();
         profiling_stop (STOPWATCH_TELEMETRY);
+
+        // block-task //
+        // Отработка задачи сохранение результатов буфера
+        profiling_start(STOPWATCH_BLOCK_TASK);
+        block_task_handle();
+        profiling_stop(STOPWATCH_BLOCK_TASK);
 
 
         // ТЕОРИЯ //

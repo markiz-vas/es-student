@@ -1,0 +1,64 @@
+задание: 3.2.3
+проект: 321-audio-recorder
+устройство: 2e8a:000a
+серийный номер: E6614104034E9E2F
+порт: COM3
+начало: 2026-11-24T00:09:43
+   0.000 --> 
+   0.562 --> help
+   0.562 <-- help
+   0.562 <-- help             list of commands
+   0.562 <-- info             device passport [device, firmware, all]
+   0.562 <-- uptime           time since reset
+   0.562 <-- led_enable       enable led (on)
+   0.562 <-- led_disable      disable led (off)
+   0.562 <-- led_blink        make led blink (period in ms)
+   0.562 <-- led_period       set period blink in ms: led_period (ms)
+   0.562 <-- button           button status and count of presses
+   0.562 <-- pi_start         start calculate pi: pi_start [terms]
+   0.562 <-- pi               print pi and time calc in ms
+   0.562 <-- profiling        print all stopwatches [id_stopwatch]
+   0.562 <-- profiling_reset  reset all stopwatches [id_stopwatch]
+   0.562 <-- get_voltage      voltage on GP26, ADC input 0
+   0.562 <-- get_temp         chip temperature, degrees Celsius
+   0.562 <-- tm_start         start telemetry [<period_ms>] > 10 ms
+   0.562 <-- tm_stop          start telemetry
+   0.577 <-- charge_on        turn on  the voltage to the resistor GP22
+   0.577 <-- charge_off       turn off the voltage to the resistor GP22
+   0.577 <-- timer_blink_start blink led by timer: timer_blink_start <period_ms>
+   0.577 <-- timer_blink_stop stop timer blink, number of toggles
+   0.624 <-- cap_start        capture adc by timer: cap_start <count> <period_us>
+   0.624 <-- cap_dump         capture adc by timer: info by captures
+   0.624 <-- dma_cap          block-task adc by timer and DMA: dma_cap <count>
+   1.576 --> info
+   1.622 <-- info
+   1.622 <-- name: es-recorder
+   1.622 <-- version: 3.2.3
+   1.622 <-- project: 321-audio-recorder
+   1.622 <-- repo: https://github.com/markiz-vas/es-student
+   1.622 <-- board: pico
+   1.622 <-- serial: E6614104034E9E2F
+   1.622 <-- chip: manufacturer 0x927, part 0x0002, revision 2
+   1.622 <-- pico-sdk: 2.3.0
+   2.621 --> dma_cap 1000
+   2.683 <-- dma_cap 1000
+   2.683 <-- dma_cap: 1000 samples in 22677 us, expected 22675 us, min 851 max 1220 mean 1035.5
+   3.182 --> dma_cap 4410
+   3.229 <-- dma_cap 4410
+   3.323 <-- dma_cap: 4410 samples in 100001 us, expected 100000 us, min 241 max 1009 mean 625.0
+   3.682 --> dma_cap 8192
+   3.728 <-- dma_cap 8192
+   3.884 <-- dma_cap: 8192 samples in 185764 us, expected 185759 us, min 261 max 1011 mean 636.0
+   4.228 --> uptime
+   4.274 <-- uptime
+   4.274 <-- uptime: 508876 ms
+   4.774 --> dma_cap 0
+   4.820 <-- dma_cap 0
+   4.820 <-- error: N must be 1..8192
+   5.320 --> dma_cap 9000
+   5.382 <-- dma_cap 9000
+   5.382 <-- error: N must be 1..8192
+   5.834 --> dma_cap
+   5.881 <-- dma_cap
+   5.881 <-- error: usage dma_cap <N>
+итог: отправлено кадров 10, принято строк 47
