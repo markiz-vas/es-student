@@ -33,3 +33,5 @@
 2026-11-22 з3.2 Периферия памяти и времени (п3.2.1 Индикатор записи) (add_repeating_timer_ms(), repeating_timer_t, timer_blink_start, timer_blink_stop)
 2026-11-22 з3.2 Периферия памяти и времени (п3.2.2 Захват по таймеру) (platform_capture_t, platform_adc_busy, platform_capture_start, platform_capture_done, platform_capture_get, cmd_cap_start, cmd_cap_dump)
 2026-11-23 з3.2 Периферия памяти и времени (п3.2.3 Захват блока через DMA) (platform_block_start, platform_block_done, platform_block_samples, platform_block_time_us, print_dma_cap, cmd_dma_cap, dma_cap)
+2026-11-25 з3.2 Периферия памяти и времени (п3.2.4 Поток с двойной буферизацией) (platform_stream_start, platform_stream_stop, platform_stream_next, platform_stream_release, platform_stream_overruns, platform_write, on_stream_buffer)
+2026-11-25 з3.2 Периферия памяти и времени (п3.2.4 Поток с двойной буферизацией) ()

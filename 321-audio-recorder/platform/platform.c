@@ -88,11 +88,6 @@ static void f_button_init(platform_button_t btn, uint32_t btn_pin) {
     // он мягко притягивает вывод к питанию, и незанятый вход читается как единица
 }
 
-// Теория // Канал и его прерывание заводятся один раз, в конце platform_init(). 
-// Поэтому on_block_done() должна быть описана в файле выше platform_init(), иначе компилятор её не найдёт.
-// Инициализация блока обработчика прериывания DMA_IRQ_1
-static void f_on_block_done_init(void);
-
 // Инициализация модуля ads (напряжение и температура)
 static void f_adc_init(void) {
     // Подключаем платформу (запуск АЦП)
@@ -117,6 +112,15 @@ static void f_charge_init(void) {
     platform_charge_set(false);            // ставим напряжение 0 V
 }
 
+// Теория // Канал и его прерывание заводятся один раз, в конце platform_init(). 
+// Поэтому on_block_done() должна быть описана в файле выше platform_init(), иначе компилятор её не найдёт.
+// Инициализация блока обработчика прериывания DMA_IRQ_1
+static void f_on_block_done_init(void);
+
+// Теория // Канал и его прерывание заводятся один раз, в конце platform_init(). 
+// Поэтому on_stream_buffer() должна быть описана в файле выше platform_init(), иначе компилятор её не найдёт.
+// Инициализация блока обработчика прериывания DMA_IRQ_0
+static void f_on_stream_buffer_init(void);
 
 // запускает стандартный ввод-вывод и настраивает выводы
 void platform_init(void) {
@@ -134,11 +138,14 @@ void platform_init(void) {
     // Инициализация модуля adc (напряжение и температура)
     f_adc_init();
 
+    // Инициализация, резистор заряжающий конденсатор RC-цепи
+    f_charge_init(); 
+    
     // Инициализация блока обработчика прериывания DMA_IRQ_1
     f_on_block_done_init();
 
-    // Инициализация, резистор заряжающий конденсатор RC-цепи
-    f_charge_init(); 
+    // Инициализация блока обработчика прериывания DMA_IRQ_0
+    f_on_stream_buffer_init();
 }
 
 // включить светодиод
@@ -313,6 +320,7 @@ typedef enum {
     ADC_FREE,       // 0 - Порт свободен
     ADC_CAPTURE,    // 1 - Порт занят (Захват)
     ADC_BLOCK,      // 2 - Порт занят (буфер, block)
+    ADC_STREAM,     // 3 - Порт занят (идет поток stream)
 } adc_user_t;
 
 // Информация о состоянии (только для capture_timer, телеметрия эту фигню не трогает)
@@ -531,6 +539,173 @@ uint32_t platform_block_time_us(void) {
     return block_end_us - block_start_us;
 }
 /// TASK 3.2.3 /// block_timer /// END ///
+
+
+
+/// TASK 3.2.4 /// stream_task /// START ///
+// Два буфера, каждый на N отсчётов
+// Буфер объявлен массивом байтов, потому что в 8-битном потоке в нём будет 1024 отсчёта по байту, 
+//  а в 16-битном 512 по два. Атрибут aligned(4) кладёт его по адресу, кратному четырём, 
+//  чтобы 16-битные передачи DMA попадали на границы слов.
+static uint8_t stream_buffers[2][PLATFORM_STREAM_BYTES] __attribute__((aligned(4)));
+static int     stream_channels[2];          // номера двух каналов DMA
+static volatile bool stream_ready[2];       // буфер заполнен и ждёт отправки
+static volatile uint32_t stream_overruns;   // сколько раз суперцикл не успел отправить буфер
+static uint32_t stream_samples;             // Максимальное количество данных в потоке (по 16 bit или по 8 bit)
+static uint32_t stream_next;                // какой буфер отправлять следующим [0 или 1]
+
+
+// обработчик прерывания DMA_IRQ_0: канал заполнил свой буфер
+static void on_stream_buffer(void) {
+    // Двойная буферизация
+    for (int i = 0; i < 2; i++) {
+        // dma_channel_get_irq0_status отвечает, выставил ли канал с этим номером запрос. 
+        // Контроллер DMA держит по биту на канал в регистре INTS0, и функция проверяет нужный бит.
+        if (dma_channel_get_irq0_status(stream_channels[i])) {
+            // dma_channel_acknowledge_irq0() сбрасывает этот бит. 
+            //  Как и у таймера, без сброса ядро сразу после возврата снова вошло бы в обработчик.
+            dma_channel_acknowledge_irq0(stream_channels[i]);
+
+            // dma_channel_set_write_addr() записывает адрес начала буфера в регистр WRITE_ADDR канала. 
+            //  Последний аргумент false означает, что запускать канал не нужно, это сделает цепочка. 
+            //  Число передач перезаписывать тоже не нужно, канал сам берёт его заново при каждом запуске (раздел «2.5.1.2. Transfer Count»).
+            // Адрес записи дошёл до конца буфера, вернуть его к началу
+            dma_channel_set_write_addr(stream_channels[i], stream_buffers[i], false);
+
+            // в следующий буфер уже идёт запись, а его ещё не отправили
+            if (stream_ready[(i + 1) % 2])  // Проверка, что след. буфер готов к отправке
+                stream_overruns++;          // Да - увеличиваем счётчик пропусков (будет перезатирание буфера)
+            
+            //отмечает, что буфер готов к отправке
+            stream_ready[i] = true;
+        }//if
+    }//for
+}
+
+// Инициализация блока обработчика прериывания DMA_IRQ_0
+static void f_on_stream_buffer_init(void) {
+    // два канала потока сообщают о заполненном буфере через DMA_IRQ_0
+    stream_channels[0] = dma_claim_unused_channel(true);    // выдаёт свободный канал из двенадцати
+    stream_channels[1] = dma_claim_unused_channel(true);    // выдаёт свободный канал из двенадцати
+    //dma_channel_set_irq1_enabled(stream_channels[0],true);// Прерывание каждого канала разрешает platform_stream_start(), здесь его не включайте.
+    irq_set_exclusive_handler(DMA_IRQ_0, on_stream_buffer); // Если было прерывание, вызвать функцию on_stream_buffer
+    irq_set_enabled(DMA_IRQ_0, true);                       // включает или отключает конкретное прерывание на выполняющемся ядре процессора
+}
+
+// Запустить поток: два буфера по PLATFORM_STREAM_BYTES байт по очереди; 
+bool platform_stream_start(uint8_t bits) {
+    // Прорерка на свободный АЦП и на блоки по 16 бит
+    // Проверка условий нормальной работы потока через модуль DMA
+    if (adc_user != ADC_FREE || bits != 16) {
+        return false;   // false — АЦП занят
+    }
+
+    // Максимальное количество данных в потоке (по 16 bit)
+    stream_samples = PLATFORM_STREAM_BYTES / 2;
+    // АЦП в непрерывном режиме с шагом 44,1 кГц, буфер АЦП с запросом DMA на каждый отсчёт
+    adc_free_running();
+
+    // канал i пишет в буфер i и по окончании запускает другой канал
+    for (int i = 0; i < 2; i++)  {
+        // номер следующего канала в цепочке
+        int next_channel = stream_channels[(i + 1) % 2];
+
+        // 16-битные передачи из одного адреса в растущий, по запросу АЦП
+        dma_channel_config cfg = dma_channel_get_default_config(stream_channels[i]);  // Получаем инфу о канале
+        channel_config_set_transfer_data_size(&cfg, DMA_SIZE_16); // Перекинуть блок размером 16 байт
+        channel_config_set_read_increment(&cfg, false); // Адрес считывания постоянен (не меняется)
+        channel_config_set_write_increment(&cfg, true); // Автоинкремент адреса для записи (заполнение буфера)
+        channel_config_set_dreq(&cfg, DREQ_ADC);        // Настраивает источник сигнала запроса на передачу данных (TREQ)
+        channel_config_set_chain_to(&cfg, next_channel);// по окончании запустить следующий канал (записывает номер след.канала в поле CHAIN_TO)
+
+        // Настройка канала ДМА: // куда, откуда, сколько, false — пока не запускать
+        dma_channel_configure(stream_channels[i], &cfg, stream_buffers[i], &adc_hw->fifo, stream_samples, false);
+        // по окончании выставлять запрос DMA_IRQ_0
+        dma_channel_set_irq0_enabled(stream_channels[i], true); //true — прерывание активируется (разрешает каналу выставлять запрос DMA_IRQ_0)
+        // Блок записывается (или пустой)
+        stream_ready[i] = false;
+
+        /// ТЕОРИЯ т3.2.7 ///
+        // Запрос разрешают в двух местах. 
+        //  В модуле это делает dma_channel_set_irq0_enabled(), 
+        //  в контроллере прерываний irq_set_enabled(). 
+        //  Между ними irq_set_exclusive_handler() назначает обработчиком функцию on_dma(). 
+        //  В файле она должна быть описана выше stream_start(), иначе компилятор её не найдёт.
+    }
+
+    // Служебные пометки (начальные значения)
+    stream_overruns = 0;    // кол-во пропусков
+    stream_next = 0;        // следующий канал
+    adc_user = ADC_STREAM;  // порт ADC занят потоком
+
+    // первый канал запускаем сами, дальше работает цепочка     
+    dma_channel_start(stream_channels[stream_next]); //stream_channels[0]
+    adc_run(true);  // Запустили постоянное считывание напряжения
+    return true;    // Запуск потока DMA без ошибок
+}
+
+// Остановить поток
+void platform_stream_stop(void) {
+    // Проверка на задачу потока (stream-task)
+    if (adc_user != ADC_STREAM) return; // Ранний выход
+
+    // сначала остановить отсчёты, затем каналы и их прерывания
+    adc_run(false);
+
+    // RP2040-E13: передача, начатая до прерывания канала, завершается как обычная
+    // и запускает канал из цепочки. Поэтому цепочка сначала разрывается: каждый
+    // канал указывает сам на себя, иначе один из них останется взведённым
+    for (int i = 0; i < 2; i++) {
+        dma_channel_config cfg = dma_get_channel_config(stream_channels[i]);// Получаем инфу о канале
+        channel_config_set_chain_to(&cfg, stream_channels[i]);              // по окончании запустить этот же канал
+        dma_channel_set_config(stream_channels[i], &cfg, false);            // задаёт конфигурацию для конкретного канала DMA, false (по умолчанию) — настройка пройдёт, но старт передачи отложат
+    }
+
+    for (int i = 0; i < 2; i++) {
+        dma_channel_set_irq0_enabled(stream_channels[i], false);// false — прерывание отключается
+        dma_channel_abort(stream_channels[i]);                  // прерывает все ожидающие передачи (переводы данных) по заданному каналу DMA
+        dma_channel_acknowledge_irq0(stream_channels[i]);       // подтверждает запрос прерывания (АСК) для указанного канала DMA и сбрасывает соответствующий флаг
+    }
+
+    adc_one_shot();         // АЦП обратно в режим отсчётов по команде
+    adc_user = ADC_FREE;    // Флаг "АЦП свободен"
+}
+
+// следующий заполненный буфер по порядку или NULL, если он ещё не готов;
+// samples — число отсчётов в буфере
+const uint8_t *platform_stream_next(uint32_t *samples) {
+    // буфер stream_next не готов — NULL
+    if (!stream_ready[stream_next]) return NULL;
+
+    // иначе число отсчётов в samples и адрес буфера
+    if (samples) *samples = stream_samples; // Количество записей
+    return stream_buffers[stream_next];     // Ссылка на следующий буфер
+}
+
+// буфер отправлен, его можно заполнять снова
+void platform_stream_release(void) {
+    // platform_stream_release(): снять отметку готовности с буфера stream_next,
+    stream_ready[stream_next] = false;
+    // stream_next — на другой буфер
+    stream_next = (stream_next + 1) % 2;
+}
+
+// сколько раз DMA застал буфер неотправленным
+uint32_t platform_stream_overruns(void) {
+    return stream_overruns;
+}
+
+// отправляет байты в порт как есть, без замены \n на \r\n
+void platform_write(const void *data, uint32_t bytes) {
+    // false, false — без перевода строки в конце и без замены \n на \r\n
+    stdio_put_string((const char *)data, (int)bytes, false, false);
+}
+/// ТЕОРИЯ п.3.2.4 ///
+//  Флаг готовности обработчик ставит, а суперцикл снимает, 
+//  но каждый из них делает одну запись bool в память, а такая запись атомарна. 
+//  Счётчик stream_overruns меняет только обработчик. 
+//  Поэтому критическая секция здесь не нужна (т3.2.5).
+/// TASK 3.2.4 /// stream_task /// END ///
 
 
 
