@@ -130,6 +130,9 @@ uint32_t platform_stream_overruns(void);
 
 // отправляет байты в порт как есть, без замены \n на \r\n
 void platform_write(const void *data, uint32_t bytes);
+
+// Вернуть длинку кадра (количество записей)
+uint32_t platform_stream_samples(void);
 /// TASK 3.2.4 /// STREAM-TASK /// END ///
 
 

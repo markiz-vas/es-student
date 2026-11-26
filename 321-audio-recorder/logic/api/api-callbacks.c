@@ -32,6 +32,8 @@
 #include "telemetry-task/telemetry-task.h"
 // заголовочный файл задача захвата блока: запускает захват блока отсчётов через DMA
 #include "block-task/block-task.h"
+// заголовочный файл задача потока: забирает у platform заполненные буферы (двойная буферизация)
+#include "stream-task/stream-task.h"
 // заголовочный файл Модуль работы с железом (gpio_, stdio_, adc_, _repeating_timer)
 #include "platform/platform.h"
 
@@ -687,6 +689,88 @@ static void cmd_dma_cap(const command_t *command) {
 }
 /// BLOCK-TASK /// END ///
 
+/// STREAM-TASK /// START ///
+// период индикатора записи во время потока
+#define STREAM_BLINK_PERIOD_MS 250
+// Длина слова по умолчанию
+#define STREAM_BITS_DEFAULT 16
+
+// Запуск потока с двойной буферизацией. Длина слова 1 или 2 байта. Мигание светодиода 250 мс
+static void cmd_stream_start(const command_t *command) {
+    // cmd_stream_start(): больше одного аргумента, не число или не 8 и не 16 —
+    //     error: usage stream_start [8|16]
+    // идёт телеметрия или задача не начала поток — error: adc busy
+    // ответ stream: started, 44100 Hz, <разрядность> bit
+    // индикатор записи: мигание с периодом STREAM_BLINK_PERIOD_MS,
+    //     задачу светодиода — в состояние «выключен»
+    
+    // Идёт предыдущий таймер
+    if (platform_adc_busy()) {          // АЦП занят
+        printf("error: adc busy\n");    // Печать ошибки
+        return;                         // Ранний выход
+    }
+    // Идёт телеметрия
+    if (telemetry_task_get_state() == TELEMETRY_STATE_RUN) {
+        printf("error: adc busy\n");    // Печать ошибки
+        return;                         // Ранний выход
+    }
+
+    // Аргумент <bits> обязателен
+    if (command->argc > 2) {
+        printf("error: usage stream_start [8|16]\n"); //ошибка
+        return; //ранний выход с ошибкой
+    }
+
+    // Длина слова в битах 
+    uint32_t bits = STREAM_BITS_DEFAULT;   // Сюда возвращается число
+    // Проверка на число и перевод строки в число
+    bool isNumber = true;
+    // Если есть второй аргумент, то его проверка
+    if (command->argc == 2) isNumber = parse_u32(command->argv[0], &bits);
+
+    // Это число? или введена только команда calc_pi (argc = 1)
+    if (isNumber) {
+        // Запустить таймер с периодом (period_ms от 10 до 60000 ms)
+        if (stream_task_start(bits)) {
+            // Вывод подтверждения запуска
+            printf("stream: started, 44100 Hz, %u bit\n", (unsigned)stream_task_get_bits());
+            // задача светодиода — в состояние «выключен»
+            led_task_set_state(LED_STATE_OFF);
+            // Запуск моргания светодиода по таймеру
+            platform_blink_start(STREAM_BLINK_PERIOD_MS);
+        }else {
+            printf("error: usage stream_start [8|16]\n"); //ошибка
+        }    
+    } else {
+        // Второй аргумент должен быть числом (число больше нуля)
+        printf("error: usage stream_start [8|16]\n"); //ошибка
+    }
+}
+
+// Остановка потока, возврат количества переданных кадров, данных (не байт), ошибок. мигание выключается
+static void cmd_stream_stop(const command_t *command) {
+    // cmd_stream_stop(): если поток идёт — остановить задачу и мигание;
+    // ответ stream: stopped, <кадров> frames, <отсчётов> samples, <переполнений> overruns
+
+    // Проверка, что поток не запущен (иначе ранний выход)
+    if (stream_task_get_state() == STREAM_STATE_IDLE) return;
+
+    // Остановить задачу потока
+    stream_task_stop();
+    // Остановить мигание
+    platform_blink_stop();
+
+    // Вывод 
+    printf("stream: stopped, %u frames, %u samples, %u overruns\n", 
+            (unsigned)stream_task_get_frames(), 
+            (unsigned)stream_task_get_samples(), 
+            (unsigned)stream_task_get_overruns());
+}
+/// STREAM-TASK /// END ///
+
+
+
+
 
 
 // Массив команд для декодирования COM-порта
@@ -714,6 +798,8 @@ const api_command_t api_commands[] = {
     {"cap_start"        , "capture adc by timer: cap_start <count> <period_us>" , cmd_cap_start         },  // Запуск таймера считывания напряжений, делает <count> подсчётов с интервалом <period_us>
     {"cap_dump"         , "capture adc by timer: info by captures"              , cmd_cap_dump          },  // Печать отсчётов напряжения (количество отсчётов, доля времени, значения регистров)
     {"dma_cap"          , "block-task adc by timer and DMA: dma_cap <count>"    , cmd_dma_cap           },  // Команда запускает захват с размером буфера <N> и сразу возвращает управление, ответ печатает функция, которую задача вызовет с готовым блоком.
+    {"stream_start"     , "start stream in usb by 2 bufers: stream_start [8|16]", cmd_stream_start      },  // Запуск потока с двойной буферизацией. Длина слова 1 или 2 байта. Мигание светодиода 250 мс
+    {"stream_stop"      , "stop stream in usb by 2 bufers"                      , cmd_stream_stop       },  // Остановка потока, возврат количества переданных кадров, данных (не байт), ошибок. мигание выключается
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)

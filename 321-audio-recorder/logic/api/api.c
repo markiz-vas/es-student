@@ -9,6 +9,8 @@
 #include <string.h>
 // заголовочный файл для лога ошибок #include "logging\log.h"
 #include "logging/log.h"
+// заголовочный файл Модуль работы с железом (gpio_, stdio_, adc_, _repeating_timer)
+#include "platform/platform.h"
 
 // Локальная функция вызывающая список всех команд
 static void help(void)
@@ -80,3 +82,13 @@ void api_print_telemetry(const telemetry_record_t *record) {
     // Печать телеметрии
     printf("tm: %llu %.3f %.1f\n", record->time_us, record->voltage_v, record->temp_c);
 }
+
+
+// функция, отправляет кадр в поток через usb
+// header - заголовок, data - набор данных, bytes - длина данных в байтах
+void api_send_frame(const stream_header_t *header, const uint8_t *data, uint32_t bytes) {
+    // байты заголовка и отсчётов как они лежат в памяти
+    if (header) platform_write(header, sizeof(*header)); // Отправка заголовка
+    if (data)   platform_write(data, bytes);             // Отправка данных
+}
+

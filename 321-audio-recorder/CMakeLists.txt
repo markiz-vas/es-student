@@ -66,6 +66,7 @@ add_library(logic STATIC
     logic/pi-task/pi-task.c                 # задача вычисления пи
     logic/telemetry-task/telemetry-task.c   # задача телеметрии
     logic/block-task/block-task.c           # задача заполнения буфера
+    logic/stream-task/stream-task.c         # задача потока с прибора (двойная буферизация)
 )
 
 # путь к заголовкам — папка logic

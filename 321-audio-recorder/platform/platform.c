@@ -601,7 +601,7 @@ bool platform_stream_start(uint8_t bits) {
     }
 
     // Максимальное количество данных в потоке (по 16 bit)
-    stream_samples = PLATFORM_STREAM_BYTES / 2;
+    stream_samples = PLATFORM_STREAM_BYTES * 8 / bits;
     // АЦП в непрерывном режиме с шагом 44,1 кГц, буфер АЦП с запросом DMA на каждый отсчёт
     adc_free_running();
 
@@ -695,10 +695,20 @@ uint32_t platform_stream_overruns(void) {
     return stream_overruns;
 }
 
+// Вернуть длинку кадра (количество записей)
+uint32_t platform_stream_samples(void) {
+    return stream_samples;
+}
+
 // отправляет байты в порт как есть, без замены \n на \r\n
 void platform_write(const void *data, uint32_t bytes) {
     // false, false — без перевода строки в конце и без замены \n на \r\n
     stdio_put_string((const char *)data, (int)bytes, false, false);
+    /// ТЕОРИЯ т.3.2.8 ///
+    //  Двоичные данные отправляют функцией, которая байты не меняет. 
+    //  В Pico SDK это stdio_put_string() с двумя дополнительными аргументами. 
+    //  Первый false запрещает дописывать перевод строки в конце, 
+    //  второй false запрещает замену 0A.
 }
 /// ТЕОРИЯ п.3.2.4 ///
 //  Флаг готовности обработчик ставит, а суперцикл снимает, 

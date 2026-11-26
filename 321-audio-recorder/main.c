@@ -14,6 +14,8 @@
 #include "telemetry-task/telemetry-task.h"
 // заголовочный файл задача захвата блока: запускает захват блока отсчётов через DMA
 #include "block-task/block-task.h"
+// заголовочный файл задача потока: забирает у platform заполненные буферы (двойная буферизация)
+#include "stream-task/stream-task.h"
 // заголовочный файл для лога ошибок #include "logging\log.h"
 #include "logging/log.h"
 // заголовочный файл лога информации о приборе // заголовочный файл паспорта прошивки
@@ -102,6 +104,7 @@ enum stopwatch_t {
     STOPWATCH_PI        = 5,  // pi
     STOPWATCH_TELEMETRY = 6,  // telemetry  
     STOPWATCH_BLOCK_TASK= 7,  // block_task
+    STOPWATCH_STREAM    = 8,  // stream
 };
 
 
@@ -159,10 +162,16 @@ int main()
     profiling_stopwatch_init(STOPWATCH_PI           , "pi"          ); 
     profiling_stopwatch_init(STOPWATCH_TELEMETRY    , "telemetry"   );
     profiling_stopwatch_init(STOPWATCH_BLOCK_TASK   , "block_task"  );
+    profiling_stopwatch_init(STOPWATCH_STREAM       , "stream"      );
 
     // text-protocol //
     // Инициализация протокола через usb
     stdio_text_protocol_init();
+    
+    // stream-task //
+    // Инициализация протокола через usb (запуск потока)
+    stream_task_init(api_send_frame);
+
 
 
 
@@ -208,6 +217,12 @@ int main()
         profiling_start(STOPWATCH_BLOCK_TASK);
         block_task_handle();
         profiling_stop(STOPWATCH_BLOCK_TASK);
+
+        // stream-task //
+        // Отработка задачи потока с двойной буферизацией
+        profiling_start(STOPWATCH_STREAM);
+        stream_task_handle();
+        profiling_stop(STOPWATCH_STREAM);
 
 
         // ТЕОРИЯ //
