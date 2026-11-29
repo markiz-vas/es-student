@@ -136,3 +136,10 @@ uint32_t platform_stream_samples(void);
 /// TASK 3.2.4 /// STREAM-TASK /// END ///
 
 
+/// TASK 3.2.5 /// TONE /// START ///
+// Установить частоту в Гц; // вне 20..20000 Гц — false
+bool platform_tone_set(uint32_t tone_hz);   //Параметр tone_hz -частота 
+
+// возвращает номер пина ризистора
+uint32_t platform_tone_pin(void);
+/// TASK 3.2.5 /// TONE /// END ///

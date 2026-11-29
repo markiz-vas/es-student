@@ -45,6 +45,7 @@ target_link_libraries(platform PRIVATE
     pico_stdlib             # основная библиотека SDK
     hardware_adc            # для измерения напряжения на плате (АЦП)
     hardware_dma            # для подключения контролера (DMA - Direct Memory Access — прямой доступ к памяти)
+    hardware_pwm            # для задания частоты на выводе через PWM (Pulse Width Modulation - Широтно-импульсная модуляция - ШИМ)
     # pico_cyw43_arch_none  # pico_w #  # we need Wifi to access the GPIO, but we don't need anything else
 )
 

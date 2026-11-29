@@ -12,6 +12,10 @@
 #include "hardware/dma.h"
 // заголовочный файл для сигнала прерывания (Interrupt Request)
 #include "hardware/irq.h"
+// заголовочный файл для делителя частоты clock_get_hz(clk_sys) (ШИМ, PWM)
+#include "hardware/clocks.h"
+// заголовочный файл для делителя частоты ШИМ (PWM)
+#include "hardware/pwm.h"
 
 
 // Pico W devices use a GPIO on the WIFI chip for the LED,
@@ -46,7 +50,8 @@ static uint32_t platform_buttons[BUTTONS_COUNT];
 // вывод, через резистор заряжающий конденсатор RC-цепи
 #define CHARGE_PIN 22
 
-
+// вывод тона, его меандр делает модуль ШИМ
+#define TONE_PIN 20
 
 
 
@@ -122,6 +127,12 @@ static void f_on_block_done_init(void);
 // Инициализация блока обработчика прериывания DMA_IRQ_0
 static void f_on_stream_buffer_init(void);
 
+// Инициализация блока записи частоты
+static void f_on_tone_init(void);
+
+
+
+
 // запускает стандартный ввод-вывод и настраивает выводы
 void platform_init(void) {
     // обязательно для работы com-порта
@@ -146,6 +157,9 @@ void platform_init(void) {
 
     // Инициализация блока обработчика прериывания DMA_IRQ_0
     f_on_stream_buffer_init();
+
+    // Инициализация блока записи частоты
+    f_on_tone_init();
 }
 
 // включить светодиод
@@ -718,5 +732,88 @@ void platform_write(const void *data, uint32_t bytes) {
 /// TASK 3.2.4 /// stream_task /// END ///
 
 
+
+/// TASK 3.2.5 /// TONE /// START ///
+// Частота в 1 МГц
+#define TONE_COUNT_HZ 1000000
+
+// Вывод пина, где будет задаваться частота
+static uint32_t slice;
+
+// Инициализация блока записи частоты
+static void f_on_tone_init(void) {
+    // в platform_init(): GP20 отдан модулю ШИМ, делитель clk_sys / 1 МГц, порог 0, модуль включён
+    // GP20 отдан блоку ШИМ
+    gpio_set_function(TONE_PIN, GPIO_FUNC_PWM);
+    slice = pwm_gpio_to_slice_num(TONE_PIN);
+
+    // один отсчёт в микросекунду: 125 МГц / 125
+    pwm_set_clkdiv(slice, 125.0f);
+
+    // период 1000 мкс, вывод включён первые 250 мкс
+    pwm_set_wrap(slice, 0);             // записывает TOP
+    pwm_set_gpio_level(TONE_PIN, 0);    // записывает порог CC того выхода, к которому подключён вывод
+    pwm_set_enabled(slice, true);       // включает блок ШИМ
+
+    // Счётчик блока считает от нуля до значения TOP и начинает снова. 
+    // Пока счёт меньше порога CC, на выходе единица, дальше ноль. 
+    // Период занимает TOP + 1 отсчётов, а коэффициент заполнения равен CC / (TOP + 1). 
+    // Скорость счёта задаёт делитель системной частоты clk_sys, 
+    // у него 8 бит целой части и 4 бита дробной.
+
+    // Ядро только записывает TOP, CC и делитель, дальше блок работает сам, сколько угодно долго
+
+    // Частота и точность заполнения связаны. 
+    // При частоте clk_sys 125 МГц и делителе 1 счёт до 255 даёт ШИМ на 488 кГц с 256 ступенями заполнения. 
+    // Счёт до 65 535 даёт 65 536 ступеней, но частоту всего 1,9 кГц. 
+    // Чем выше частота ШИМ, тем грубее шаг коэффициента заполнения.
+
+    // Новые TOP и CC блок применяет не сразу, а в конце текущего периода. 
+    // Поэтому их можно менять в любой момент, и на выходе не появится обрезанный импульс. 
+    // В Pico SDK настройка блока выглядит так.
+
+    // Функция pwm_set_wrap() записывает TOP, 
+    // а pwm_set_gpio_level() записывает порог CC того выхода, к которому подключён вывод.
+}
+
+
+// Установить частоту в Гц; // вне 20..20000 Гц — false
+//  Параметр tone_hz -частота 
+bool platform_tone_set(uint32_t tone_hz) {
+    // platform_tone_set(): 0 — порог 0, на выводе ноль
+    //     вне 20..20000 Гц — false
+    //     период в микросекундах 1 000 000 / freq_hz, wrap — период минус 1,
+    //     порог — половина периода
+    
+    // 0 — порог 0, на выводе ноль
+    if (tone_hz == 0) {
+        pwm_set_wrap(slice, 0);
+        pwm_set_gpio_level(TONE_PIN, 0);
+        // pwm_set_enabled(slice, 0);
+    }
+
+    // Проверка на корректность частоты (20..20000 Гц)
+    if (tone_hz < 20 || tone_hz > 20000) return false;
+    
+    // Период в мкс (us)
+    uint32_t period_us = TONE_COUNT_HZ / tone_hz;
+    // Отсчеты (wrap — период минус 1)
+    uint32_t wrap_us = period_us - 1;
+    // порог — половина периода
+    uint32_t porog_us = period_us / 2;
+
+    // период wrap_us мкс, вывод включён первые porog_us мкс
+    pwm_set_wrap(slice, wrap_us);
+    pwm_set_gpio_level(TONE_PIN, porog_us);
+    // pwm_set_enabled(slice, true);
+
+    return true; // Установка частоты без ошибок
+}   
+
+// возвращает номер пина ризистора 
+uint32_t platform_tone_pin(void) {
+    return TONE_PIN;
+}
+/// TASK 3.2.5 /// TONE /// END ///
 
 
