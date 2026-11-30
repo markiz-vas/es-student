@@ -769,7 +769,43 @@ static void cmd_stream_stop(const command_t *command) {
 /// STREAM-TASK /// END ///
 
 
+/// GENERATE_TONE /// START ///
+// Включает генерацию сигнала на заданной частоте (Гц), 0 - выключает ШИМ, <tone_hz> - [20..20000]
+static void cmd_generate_tone(const command_t *command) {
+    // cmd_generate_tone(): не один аргумент или не число — error: usage generate_tone <Hz>
+    //     platform_tone_set() вернула false — error: Hz must be 0 or 20..20000
+    //     0 — tone: off, иначе tone: <Hz> Hz
+    
+    // Аргумент <tone_hz> обязателен
+    if (command->argc != 2) {
+        printf("error: usage generate_tone <Hz>\n"); //ошибка
+        return; //ранний выход с ошибкой
+    }
 
+    // Частота Генерации
+    uint32_t tone_hz;         // Сюда возвращается число
+    // Проверка на число и перевод строки в число
+    bool isNumber = parse_u32(command->argv[0], &tone_hz);
+
+    // Это число? или введена только команда calc_pi (argc = 1)
+    if (isNumber) {
+        // Запустить таймер с периодом (period_ms от 10 до 60000 ms)
+        if (platform_tone_set(tone_hz)) {
+            // Выключили ШИМ (PWM)
+            if (tone_hz == 0) {
+                printf("tone: off\n"); //Штатно    
+            } else { // Генерация на заданной частоте, <tone_hz> - [20..20000]
+                printf("tone: %u Hz\n", (unsigned)tone_hz); //Штатно    
+            }
+        }else {
+            printf("error: Hz must be 0 or 20..20000\n"); //ошибка
+        }    
+    } else {
+        // Второй аргумент должен быть числом (число больше нуля)
+        printf("error: usage generate_tone <Hz>\n"); //ошибка
+    }
+}
+/// GENERATE_TONE /// END ///
 
 
 
@@ -800,6 +836,7 @@ const api_command_t api_commands[] = {
     {"dma_cap"          , "block-task adc by timer and DMA: dma_cap <count>"    , cmd_dma_cap           },  // Команда запускает захват с размером буфера <N> и сразу возвращает управление, ответ печатает функция, которую задача вызовет с готовым блоком.
     {"stream_start"     , "start stream in usb by 2 bufers: stream_start [8|16]", cmd_stream_start      },  // Запуск потока с двойной буферизацией. Длина слова 1 или 2 байта. Мигание светодиода 250 мс
     {"stream_stop"      , "stop stream in usb by 2 bufers"                      , cmd_stream_stop       },  // Остановка потока, возврат количества переданных кадров, данных (не байт), ошибок. мигание выключается
+    {"generate_tone"    , "generation of a signal at a specified frequency <Hz>", cmd_generate_tone     },  // Включает генерацию сигнала на заданной частоте (Гц), 0 - выключает ШИМ, <tone_hz> - [20..20000]
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)

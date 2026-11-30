@@ -748,10 +748,21 @@ static void f_on_tone_init(void) {
     slice = pwm_gpio_to_slice_num(TONE_PIN);
 
     // один отсчёт в микросекунду: 125 МГц / 125
-    pwm_set_clkdiv(slice, 125.0f);
+    // Функция возвращает частоту в герцах
+    // pwm_set_clkdiv(slice, 125.0f);
+
+    // Функция pwm_set_clkdiv настраивает делитель частоты для тактового сигнала, 
+    //  который используется счётчиком в модуле PWM (Pulse Width Modulation). 
+    //  Проще говоря, она позволяет снизить частоту, на которой происходит подсчёт импульсов, 
+    //  тем самым регулируя итоговую частоту генерируемого ШИМ-сигнала.
+    uint32_t  sys_hz = clock_get_hz(clk_sys );
+    pwm_set_clkdiv(slice, sys_hz);
 
     // период 1000 мкс, вывод включён первые 250 мкс
-    pwm_set_wrap(slice, 0);             // записывает TOP
+    // pwm_set_wrap(slice, 1000-1);         
+    // pwm_set_gpio_level(TONE_PIN, 250);
+    // pwm_set_enabled(slice, true);   
+    pwm_set_wrap(slice, 0);             // записывает TOP - верхнюю границу ШИМ
     pwm_set_gpio_level(TONE_PIN, 0);    // записывает порог CC того выхода, к которому подключён вывод
     pwm_set_enabled(slice, true);       // включает блок ШИМ
 
@@ -789,23 +800,23 @@ bool platform_tone_set(uint32_t tone_hz) {
     if (tone_hz == 0) {
         pwm_set_wrap(slice, 0);
         pwm_set_gpio_level(TONE_PIN, 0);
-        // pwm_set_enabled(slice, 0);
-    }
+        pwm_set_enabled(slice, 0);
+    } else {
+        // Проверка на корректность частоты (20..20000 Гц)
+        if (tone_hz < 20 || tone_hz > 20000) return false;
+        
+        // Период в мкс (us)
+        uint32_t period_us = TONE_COUNT_HZ / tone_hz;
+        // Отсчеты (wrap — период минус 1)
+        uint32_t wrap_us = period_us - 1;
+        // порог — половина периода
+        uint32_t porog_us = period_us / 2;
 
-    // Проверка на корректность частоты (20..20000 Гц)
-    if (tone_hz < 20 || tone_hz > 20000) return false;
-    
-    // Период в мкс (us)
-    uint32_t period_us = TONE_COUNT_HZ / tone_hz;
-    // Отсчеты (wrap — период минус 1)
-    uint32_t wrap_us = period_us - 1;
-    // порог — половина периода
-    uint32_t porog_us = period_us / 2;
-
-    // период wrap_us мкс, вывод включён первые porog_us мкс
-    pwm_set_wrap(slice, wrap_us);
-    pwm_set_gpio_level(TONE_PIN, porog_us);
-    // pwm_set_enabled(slice, true);
+        // период wrap_us мкс, вывод включён первые porog_us мкс
+        pwm_set_wrap(slice, wrap_us);
+        pwm_set_gpio_level(TONE_PIN, porog_us);
+        pwm_set_enabled(slice, true);
+    }//!=0
 
     return true; // Установка частоты без ошибок
 }   
