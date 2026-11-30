@@ -751,12 +751,14 @@ static void f_on_tone_init(void) {
     // Функция возвращает частоту в герцах
     // pwm_set_clkdiv(slice, 125.0f);
 
+    // Функция clock_get_hz возвращает текущую частоту указанного тактового сигнала в герцах (Гц)
+
     // Функция pwm_set_clkdiv настраивает делитель частоты для тактового сигнала, 
     //  который используется счётчиком в модуле PWM (Pulse Width Modulation). 
     //  Проще говоря, она позволяет снизить частоту, на которой происходит подсчёт импульсов, 
     //  тем самым регулируя итоговую частоту генерируемого ШИМ-сигнала.
     uint32_t  sys_hz = clock_get_hz(clk_sys );
-    pwm_set_clkdiv(slice, sys_hz);
+    pwm_set_clkdiv(slice, sys_hz / TONE_COUNT_HZ);
 
     // период 1000 мкс, вывод включён первые 250 мкс
     // pwm_set_wrap(slice, 1000-1);         
@@ -798,9 +800,9 @@ bool platform_tone_set(uint32_t tone_hz) {
     
     // 0 — порог 0, на выводе ноль
     if (tone_hz == 0) {
-        pwm_set_wrap(slice, 0);
+        // pwm_set_wrap(slice, 0);
         pwm_set_gpio_level(TONE_PIN, 0);
-        pwm_set_enabled(slice, 0);
+        // pwm_set_enabled(slice, 0);
     } else {
         // Проверка на корректность частоты (20..20000 Гц)
         if (tone_hz < 20 || tone_hz > 20000) return false;
