@@ -143,3 +143,10 @@ bool platform_tone_set(uint32_t tone_hz);   //Параметр tone_hz -част
 // возвращает номер пина ризистора
 uint32_t platform_tone_pin(void);
 /// TASK 3.2.5 /// TONE /// END ///
+
+
+/// TASK 3.2.6 /// WATCHDOG-TIMER /// START ///
+
+/// TASK 3.2.6 /// WATCHDOG-TIMER /// END ///
+
+

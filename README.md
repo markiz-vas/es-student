@@ -36,4 +36,4 @@
 2026-11-25 з3.2 Периферия памяти и времени (п3.2.4 Поток с двойной буферизацией) (platform_stream_start, platform_stream_stop, platform_stream_next, platform_stream_release, platform_stream_overruns, platform_write, on_stream_buffer)
 2026-11-26 з3.2 Периферия памяти и времени (п3.2.4 Поток с двойной буферизацией) (stream-task, stream_state_t, stream_header_t, stream_task_callback_t, stream_task_init, stream_task_handle, api_send_frame, STOPWATCH_STREAM, stream_start, stream_stop)
 2026-11-29 з3.2 Периферия памяти и времени (п3.2.5 Запись испытательного сигнала) (platform_tone_set, cmd_generate_tone <tone_hz>)
-
+2026-11-30 з3.2 Периферия памяти и времени (п3.2.6 Сторожевой таймер) ()

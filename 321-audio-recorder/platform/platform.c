@@ -830,3 +830,10 @@ uint32_t platform_tone_pin(void) {
 /// TASK 3.2.5 /// TONE /// END ///
 
 
+
+/// TASK 3.2.6 /// WATCHDOG-TIMER /// START ///
+
+/// TASK 3.2.6 /// WATCHDOG-TIMER /// END ///
+
+
+
