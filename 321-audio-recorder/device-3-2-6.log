@@ -1,0 +1,85 @@
+задание: 3.2.6
+проект: 321-audio-recorder
+устройство: 2e8a:000a
+серийный номер: E6614104034E9E2F
+порт: COM3
+начало: 2026-11-30T23:07:39
+   0.000 --> 
+   0.546 --> help
+   0.562 <-- help
+   0.562 <-- help             list of commands
+   0.562 <-- info             device passport [device, firmware, all]
+   0.562 <-- uptime           time since reset
+   0.562 <-- led_enable       enable led (on)
+   0.562 <-- led_disable      disable led (off)
+   0.562 <-- led_blink        make led blink (period in ms)
+   0.562 <-- led_period       set period blink in ms: led_period (ms)
+   0.562 <-- button           button status and count of presses
+   0.562 <-- pi_start         start calculate pi: pi_start [terms]
+   0.562 <-- pi               print pi and time calc in ms
+   0.562 <-- profiling        print all stopwatches [id_stopwatch]
+   0.562 <-- profiling_reset  reset all stopwatches [id_stopwatch]
+   0.562 <-- get_voltage      voltage on GP26, ADC input 0
+   0.562 <-- get_temp         chip temperature, degrees Celsius
+   0.562 <-- tm_start         start telemetry [<period_ms>] > 10 ms
+   0.562 <-- tm_stop          start telemetry
+   0.562 <-- charge_on        turn on  the voltage to the resistor GP22
+   0.562 <-- charge_off       turn off the voltage to the resistor GP22
+   0.562 <-- timer_blink_start blink led by timer: timer_blink_start <period_ms>
+   0.562 <-- timer_blink_stop stop timer blink, number of toggles
+   0.562 <-- cap_start        capture adc by timer: cap_start <count> <period_us>
+   0.562 <-- cap_dump         capture adc by timer: info by captures
+   0.562 <-- dma_cap          block-task adc by timer and DMA: dma_cap <count>
+   0.562 <-- stream_start     start stream in usb by 2 bufers: stream_start [8|16]
+   0.562 <-- stream_stop      stop stream in usb by 2 bufers
+   0.562 <-- generate_tone    generation of a signal at a specified frequency <Hz>
+   0.562 <-- hang             Send the device the ���Freeze��� command
+   0.562 <-- wdt_enable       Start the watchdog timer: wdt_enable <timeout_ms>
+   0.624 <-- reset_reason     Was there a firmware restart? and count_restarts?
+   1.576 --> info
+   1.623 <-- info
+   1.623 <-- name: es-recorder
+   1.623 <-- version: 3.2.6
+   1.623 <-- project: 321-audio-recorder
+   1.623 <-- repo: https://github.com/markiz-vas/es-student
+   1.623 <-- board: pico
+   1.623 <-- serial: E6614104034E9E2F
+   1.623 <-- chip: manufacturer 0x927, part 0x0002, revision 2
+   1.623 <-- pico-sdk: 2.3.0
+   2.621 --> reset_reason
+   2.668 <-- reset_reason
+   2.668 <-- reset: other, restarts 0
+   3.167 --> wdt_enable 9000
+   3.229 <-- wdt_enable 9000
+   3.229 <-- error: timeout_ms must be 1..8388
+   3.729 --> wdt_enable 2000
+   3.775 <-- wdt_enable 2000
+   3.775 <-- wdt: enabled, timeout 2000 ms
+   4.275 --> uptime
+   4.321 <-- uptime
+   4.321 <-- uptime: 7475 ms
+   7.317 --> uptime
+   7.379 <-- uptime
+   7.379 <-- uptime: 10524 ms
+   7.878 --> hang
+   7.925 <-- hang
+   7.925 <-- hang: superloop stopped
+   8.924 --- ждём перезапуска платы
+  11.498 --- плата снова на связи
+  11.498 --> reset_reason
+  11.544 <-- reset_reason
+  11.544 <-- reset: watchdog, restarts 1
+  12.044 --> uptime
+  12.090 <-- uptime
+  12.090 <-- uptime: 2145 ms
+  12.590 --> info
+  12.652 <-- info
+  12.652 <-- name: es-recorder
+  12.652 <-- version: 3.2.6
+  12.652 <-- project: 321-audio-recorder
+  12.652 <-- repo: https://github.com/markiz-vas/es-student
+  12.652 <-- board: pico
+  12.652 <-- serial: E6614104034E9E2F
+  12.652 <-- chip: manufacturer 0x927, part 0x0002, revision 2
+  12.652 <-- pico-sdk: 2.3.0
+итог: отправлено кадров 12, принято строк 64

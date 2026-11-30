@@ -146,7 +146,14 @@ uint32_t platform_tone_pin(void);
 
 
 /// TASK 3.2.6 /// WATCHDOG-TIMER /// START ///
+// сторожевой таймер; false — таймаут больше 8388 мс или равен нулю
+// Включить сторожевой таймер (мс, 10-3)
+bool platform_watchdog_enable(uint32_t timeout_ms);
+// Обновить счетчик сторожевого таймера
+void platform_watchdog_feed(void);
 
+// был ли последний сброс по сторожевому таймеру и сколько таких сбросов подряд
+bool platform_watchdog_caused_reset(uint32_t *restarts);
 /// TASK 3.2.6 /// WATCHDOG-TIMER /// END ///
 
 

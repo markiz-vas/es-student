@@ -807,6 +807,70 @@ static void cmd_generate_tone(const command_t *command) {
 }
 /// GENERATE_TONE /// END ///
 
+/// TASK 3.2.6 /// WATCHDOG-TIMER /// START ///
+// Отдать прибору команду "Зависнуть"
+static void cmd_hang(const command_t *command) {
+    // Информация о запуске вечного цикла (зависание)
+    printf("hang: superloop stopped\n");
+
+    // суперцикл больше не идёт, прерывания приходят как прежде
+    while (1){}
+}
+
+// Запустиить сторожевой таймер, <timeout_ms> - время в мс, чтобы покормить таймер (0:8388] мс.
+static void cmd_wdt_enable(const command_t *command) {
+    // cmd_wdt_enable(): аргумент не один или не число — error: usage wdt_enable <timeout_ms>
+    // platform не принял таймаут — error: timeout_ms must be 1..8388
+    // ответ wdt: enabled, timeout <таймаут> ms
+    
+    // Аргумент <timeout_ms> обязателен
+    if (command->argc != 2) {
+        printf("error: usage wdt_enable <timeout_ms>\n"); //ошибка
+        return; //ранний выход с ошибкой
+    }
+
+    // Время сторожевого таймера (мс, 10-3)
+    uint32_t timeout_ms;         // Сюда возвращается число
+    // Проверка на число и перевод строки в число
+    bool isNumber = parse_u32(command->argv[0], &timeout_ms);
+
+    // Это число? или введена только команда calc_pi (argc = 1)
+    if (isNumber) {
+        // Запустить сторожевой таймер с периодом (timeout_ms от 1 до 8388 ms)
+        if (platform_watchdog_enable(timeout_ms)) {
+            printf("wdt: enabled, timeout %u ms\n", (unsigned)timeout_ms); //Штатно (запущен)
+        }else {
+            printf("error: timeout_ms must be 1..8388\n"); //ошибка
+        }    
+    } else {
+        // Второй аргумент должен быть числом (число больше нуля)
+        printf("error: usage wdt_enable <timeout_ms>\n"); //ошибка
+    }
+}
+
+// Был ли перезапуск прошивки (причина не важна) и сколько раз (restarts)
+static void cmd_reset_reason(const command_t *command) {
+    // cmd_reset_reason(): ответ reset: watchdog, restarts <число>
+    // или reset: other, restarts <число>
+
+    // Параметры сторожевого таймера
+    uint32_t watchdog_restarts;  // Количество перезапусков (сбросов)
+    bool     watchdog_reset;     // Был ли перезапуск (сброс)
+
+    // был ли последний сброс по сторожевому таймеру и сколько таких сбросов подряд
+    watchdog_reset = platform_watchdog_caused_reset(&watchdog_restarts);
+
+    // был ли перезапуск по сторожевому таймеру
+    if (watchdog_reset) {
+        printf("reset: watchdog, restarts %u\n", (unsigned)watchdog_restarts);
+    } else {
+        printf("reset: other, restarts %u\n", (unsigned)watchdog_restarts);
+    }
+}
+/// TASK 3.2.6 /// WATCHDOG-TIMER /// END ///
+
+
+
 
 
 // Массив команд для декодирования COM-порта
@@ -837,6 +901,9 @@ const api_command_t api_commands[] = {
     {"stream_start"     , "start stream in usb by 2 bufers: stream_start [8|16]", cmd_stream_start      },  // Запуск потока с двойной буферизацией. Длина слова 1 или 2 байта. Мигание светодиода 250 мс
     {"stream_stop"      , "stop stream in usb by 2 bufers"                      , cmd_stream_stop       },  // Остановка потока, возврат количества переданных кадров, данных (не байт), ошибок. мигание выключается
     {"generate_tone"    , "generation of a signal at a specified frequency <Hz>", cmd_generate_tone     },  // Включает генерацию сигнала на заданной частоте (Гц), 0 - выключает ШИМ, <tone_hz> - [20..20000]
+    {"hang"             , "Send the device the “Freeze” command"                , cmd_hang              },  // Отдать прибору команду "Зависнуть"
+    {"wdt_enable"       , "Start the watchdog timer: wdt_enable <timeout_ms>"   , cmd_wdt_enable        },  // Запустиить сторожевой таймер, <timeout_ms> - время в мс, чтобы покормить таймер (0:8388] мс.
+    {"reset_reason"     , "Was there a firmware restart? and count_restarts?"   , cmd_reset_reason      },  // Был ли перезапуск прошивки (причина не важна) и сколько раз (restarts)
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)

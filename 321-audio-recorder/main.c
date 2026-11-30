@@ -247,6 +247,10 @@ int main()
         //if (command == NULL) continue;
         profiling_stop (STOPWATCH_COMMAND);
 
+        // в суперцикле, после обработчиков всех задач
+        // все задачи вернули управление — суперцикл жив
+        platform_watchdog_feed(); // Обновление сторожевого таймера
+
         profiling_stop (STOPWATCH_LOOP);
     }// Суперцикл
 }
