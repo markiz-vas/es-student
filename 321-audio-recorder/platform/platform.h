@@ -38,6 +38,9 @@ float platform_voltage_read(void);
 uint32_t platform_adc_pin(void);
 // возвращает номер канала adc
 uint32_t platform_adc_channel(void);
+// код АЦП в вольты; код может быть дробным, например средним
+float platform_adc_volts(float code);
+
 
 // температура кристалла по встроенному датчику, градусы Цельсия
 float platform_temp_read(void);

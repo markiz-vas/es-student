@@ -290,6 +290,12 @@ uint32_t platform_adc_channel(void) {
     return ADC_CHANNEL;
 }
 
+// код АЦП в вольты; код может быть дробным, например средним
+float platform_adc_volts(float code) {
+    // Функция перевода из содов АЦП в вольты
+    return (float)(code * ADC_VREF_V / ADC_LEVELS);
+}
+
 
 // температура кристалла по встроенному датчику, градусы Цельсия
 float platform_temp_read(void) {

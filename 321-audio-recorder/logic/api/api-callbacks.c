@@ -8,6 +8,8 @@
 #include <stdlib.h>
 // для работы со строками, strcmp() и memset()
 #include <string.h>
+// для вычисления квадрат.корня sqrtf
+#include <math.h>
 
 // ради типов SDK, [getchar_timeout_us], [PICO_ERROR_TIMEOUT], NULL, uint, _time_us_64()
 // #include "pico/stdlib.h"
@@ -871,6 +873,141 @@ static void cmd_reset_reason(const command_t *command) {
 
 
 
+/// TASK 3.2.7 /// REC-AUDIO /// START ///
+// Анализирует буфер и вычисляет: среднее и отклонение от среднего в кодах АЦП: среднеквадратичное и наибольшее
+static void block_stats(const uint16_t *samples, uint32_t count, float *mean, float *rms, float *peak) {
+    // Вычисление среднего значения
+    uint32_t sum = 0;
+    for (uint32_t i = 0; i < count; i++) sum += samples[i];
+    int32_t center = (int32_t)(sum / count);            
+
+    // Возврат среднего напряжения
+    if (mean) *mean = (float)sum / count;               // Среднее значение в кодах АЦП (возврат)
+
+    // Проверка, необходимо ли вычислять среднее отклонение? Хоть одно не NULL - вычисляем
+    if (!rms && !peak) return; // Оба должны быть NULL
+    
+    // в целых числах: в float на 8192 отсчётах ядро считало бы в 24 раза дольше
+    uint64_t squares = 0;   // Сумма 8192 кодов до 4095 помещается в 32 бита, а сумма квадратов отклонений — уже нет, поэтому она 64-битная.
+    uint32_t largest = 0;
+    for (uint32_t i = 0; i < count; i++) {
+        int32_t deviation = (int32_t)samples[i] - center;       // отклонение от среднего
+        uint32_t size = deviation < 0 ? -deviation : deviation; // модуль |deviation|
+        squares += (uint64_t)(deviation * deviation);           // сумма квадратов
+        if (size > largest) largest = size;                     // Наибольшее отклонение от среднего
+    }
+
+    // Возврат отклонения от среднего
+    if (rms)  *rms  = sqrtf((float)squares / count);    // Среднеквадратичное отклонение
+    if (peak) *peak = (float)largest;                   // Наибольшее отклонение
+}
+
+
+// Выводит среднее значение напряжения в вольтах (печать информации о буфере) (обратный вызов функции)
+static void print_mic_bias(const uint16_t *samples, uint32_t count, uint32_t time_us) {
+    // print_mic_bias(): среднее блока в вольтах, строка mic: bias <В, 3 знака> V
+    // Среднее значение в кодах АЦП
+    float mean;
+    // Вычисление
+    block_stats(samples, count, &mean, NULL, NULL);
+
+    // Перевод значений АЦП в вольты
+    float volt_mean = platform_adc_volts(mean);
+    // Печать
+    printf("mic: bias %.3f V\n", volt_mean);
+}
+
+// Выводит отклонение от среднего уровня + время (считается по количеству отсчётов) (печать информации о буфере) (обратный вызов функции)
+static void print_mic_level(const uint16_t *samples, uint32_t count, uint32_t time_us) {
+    // print_mic_level(): отклонения в милливольтах, окно — count * 1000 / 44100,
+    //     строка mic: level <мВ, 1 знак> mV rms, peak <мВ, 1 знак> mV, <окно> ms
+
+    // Отклонение от среднего и длительность (в подсчётах)
+    float    rms  ; // среднеквадратичное
+    float    peak ; // пиковое
+    // Вычисление
+    block_stats(samples, count, NULL, &rms, &peak);
+
+    float volt_rms_mV  = platform_adc_volts(rms)  * 1000.0f;
+    float volt_peak_mV = platform_adc_volts(peak) * 1000.0f;
+    uint32_t time_ms = count * 1000 / 44100; // Время в мс
+    // Печать
+    printf("mic: level %.1f mV rms, peak %.1f mV, %u ms\n", volt_rms_mV, volt_peak_mV, (unsigned)time_ms);
+}
+
+static void cmd_mic_bias(const command_t *command) {
+    // cmd_mic_bias(): захват 4410 отсчётов с функцией print_mic_bias
+
+    // Идёт предыдущий таймер
+    if (platform_adc_busy()) {          // АЦП занят
+        printf("error: adc busy\n");    // Печать ошибки
+        return;                         // Ранний выход
+    }
+    // Идёт телеметрия
+    if (telemetry_task_get_state() == TELEMETRY_STATE_RUN) {
+        printf("error: adc busy\n");    // Печать ошибки
+        return;                         // Ранний выход
+    }
+
+    // Вычисление числа отсчетов
+    uint32_t count = 4410;
+
+    // Снятие напряжений и печать - ответ придёт, когда блок будет готов
+    if (!block_task_start(count, print_mic_bias)) {  // обратный вызов функции
+        printf("error: adc busy\n"); //ошибка
+    }    
+}
+
+static void cmd_mic_level(const command_t *command) {
+    // cmd_mic_level(): больше одного аргумента или не число — error: usage mic_level [<ms>]
+    //     отсчётов окна 0 или больше 8192 — error: ms must be 1..185,
+    //     число отсчётов считать в uint64_t, аргумент может быть любым
+    //     захват с функцией print_mic_level
+
+    // Значение времени захвата по умолчанию (cmd == 1)
+    #define MIC_DEFAULT_WINDOW_MS 100
+
+    // Аргументы <N> обязательны
+    if (command->argc > 2) {
+        printf("error: usage mic_level [<ms>]\n"); //ошибка
+        return; //ранний выход с ошибкой
+    }
+
+    // кол-во отсчётов (значение по умолчанию)
+    uint32_t time_ms = MIC_DEFAULT_WINDOW_MS;         // Сюда возвращается число 0
+    // Сюда возвращается результат проверки
+    bool isNumber = true;
+
+    // Проверка на второй аргумент (если есть, то считываем его)
+    if (command->argc == 2) {
+        // Проверка на число и перевод строки в число
+        isNumber = parse_u32(command->argv[0], &time_ms);
+    }
+
+    // Вычисление числа отсчетов
+    uint32_t count = time_ms * 44100 / 1000;
+
+    // Это число? или введена только команда calc_pi (argc = 1)
+    if (isNumber) {
+        // N = 0, N > PLATFORM_BLOCK_MAX
+        if (count == 0 || count > PLATFORM_BLOCK_MAX) {
+            //printf("error: count must be 1..8192\n"); //ошибка
+            printf("error: ms must be 1..185\n"); //ошибка
+            return; //ранний выход с ошибкой
+        }
+
+        // Снятие откланения напряжений и печать - ответ придёт, когда блок будет готов
+        if (!block_task_start(count, print_mic_level)) {  // обратный вызов функции
+            printf("error: adc busy\n"); //ошибка
+        }    
+    } else {
+        // Второй аргумент должен быть числом (число больше нуля)
+        printf("error: usage mic_level [<ms>]\n"); //ошибка
+    }
+}
+/// TASK 3.2.7 /// REC-AUDIO /// END ///
+
+
 
 
 // Массив команд для декодирования COM-порта
@@ -904,6 +1041,8 @@ const api_command_t api_commands[] = {
     {"hang"             , "Send the device the “Freeze” command"                , cmd_hang              },  // Отдать прибору команду "Зависнуть"
     {"wdt_enable"       , "Start the watchdog timer: wdt_enable <timeout_ms>"   , cmd_wdt_enable        },  // Запустиить сторожевой таймер, <timeout_ms> - время в мс, чтобы покормить таймер (0:8388] мс.
     {"reset_reason"     , "Was there a firmware restart? and count_restarts?"   , cmd_reset_reason      },  // Был ли перезапуск прошивки (причина не важна) и сколько раз (restarts)
+    {"mic_bias"         , "microfone: Capture of 4410 samples and print mean V" , cmd_mic_bias          },  // Захват 4410 отсчётов напряжения с микрофона и вывод среднего значения в Вольтах
+    {"mic_level"        , "microfone: Capture <time_ms> samples and print mV"   , cmd_mic_level         },  // Захвать продолжительностью <time_ms> отсчётов с микрофона и вывод отклонений от среднего в МилиВольтах. <time_ms> - [1..185], count - [44..8192]
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)

@@ -37,3 +37,4 @@
 2026-11-26 з3.2 Периферия памяти и времени (п3.2.4 Поток с двойной буферизацией) (stream-task, stream_state_t, stream_header_t, stream_task_callback_t, stream_task_init, stream_task_handle, api_send_frame, STOPWATCH_STREAM, stream_start, stream_stop)
 2026-11-29 з3.2 Периферия памяти и времени (п3.2.5 Запись испытательного сигнала) (platform_tone_set, cmd_generate_tone <tone_hz>)
 2026-11-30 з3.2 Периферия памяти и времени (п3.2.6 Сторожевой таймер) (platform_watchdog_enable, platform_watchdog_feed, platform_watchdog_caused_reset, hang, wdt_enable, reset_reason, <timeout_ms> = 20ms - потеря двух буферов (16.3мс - самая длинная итерация суперцикла))
+2026-11-30 з3.2 Периферия памяти и времени (п3.2.7 Запись звука) (platform_adc_volts, block_stats, print_mic_bias, print_mic_level, cmd_mic_bias, cmd_mic_level, recording.wav)
