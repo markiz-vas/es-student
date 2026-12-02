@@ -28,6 +28,8 @@
 #include "button-task/button-task.h"
 // Заголовочный файл задачи вычисления π (пи) с прерыванием на другие процессы
 #include "pi-task/pi-task.h"
+// заголовочный файл задача замера фронтов: разряжает линию RC-цепи, поднимает её до 2 В и опускает до 1,3 В, измеряя время каждого фронта.
+#include "edge-task/edge-task.h"
 
 
 // Число без знака из десятичной записи. false — в записи не только цифры
@@ -380,6 +382,45 @@ static void cmd_button(const command_t *command) {
     }
 }
 
+/// EDGE-TASK /// END ///
+// Вывод результата задачи замера фронта
+void print_edge(platform_line_mode_t mode, bool ok, uint32_t rise_us, uint32_t fall_us) {
+    if (ok == false) { 
+        // Вывод при времени ожидания больше 2 секунд
+        printf("edge %s: timeout\n", mode == PLATFORM_LINE_PUSH_PULL ? "pp" : "od");
+    } else {
+        // Вывод при штатном цикле смены напряжения (перевод из мкс в мс)
+        printf("edge %s: rise %.1f ms, fall %.1f ms\n", mode == PLATFORM_LINE_PUSH_PULL ? "pp" : "od", (float)rise_us / 1000.0f, (float)fall_us / 1000.0f);
+    }
+}
+
+// Устанавливает линию через Двухтактный драйвер (pp) или Открытый сток (od). Параметр 2 обязателен [pp|od]
+static void cmd_edge(const command_t *command) {
+    // Аргумент <pp|od> обязателен
+    if (command->argc != 2) {
+        printf("error: usage edge pp|od\n"); //ошибка
+        return; //ранний выход с ошибкой
+    }
+
+    // Проверка второго параметра на допустимыез значения [pp|od]
+    if (strcmp(command->argv[0], "pp") == 0 || strcmp(command->argv[0], "od") == 0) {
+        // Информация о состоянии линии (режим линии)
+        platform_line_mode_t line_mode = (strcmp(command->argv[0], "pp") == 0) ? PLATFORM_LINE_PUSH_PULL : PLATFORM_LINE_OPEN_DRAIN;
+
+        // Запуск задачи замера фронтов (результат печатаестя функцией print_edge - обратный вызов)
+        bool task_started = edge_task_start(line_mode, print_edge);
+        // Если задача не запущена, значит она занята
+        if (!task_started) {
+            printf("error: edge is busy\n"); //ошибка
+            return;
+        }
+    } else {
+        printf("error: usage edge pp|od\n"); //ошибка
+    }
+}
+/// EDGE-TASK /// END ///
+
+
 // Массив команд для декодирования COM-порта
 const api_command_t api_commands[] = {
     // "имя команды"    , "описание команды (латиница!)"            , функция-обратный вызов},  // Описание команды (кирилица!)
@@ -394,8 +435,8 @@ const api_command_t api_commands[] = {
     {"pi"               , "print pi and time calc in ms"            , cmd_pi                },  // Печатает значение π и время расчёта в миллисекундах
     {"profiling"        , "print all stopwatches [id_stopwatch]"    , cmd_profiling         },  // Выводит результаты всех заведённых секундомеров с момента сброса [Выбранного секундомера]
     {"profiling_reset"  , "reset all stopwatches [id_stopwatch]"    , cmd_profiling_reset   },  // Сбрасывает результаты всех секундомеров [Выбранного секундомера]
- // {"main_time_exec"   , "superloop iteration: average and maximum", cmd_main_time_exec    },  // Печатает среднее и максимальное время суперцикла
- // {"main_time_reset"  , "reset maximum iteration"                 , cmd_main_time_reset   },  // Обнуляет максимальное время суперцикла
+    {"edge"             , "rise and fall of the RC line: edge pp|od", cmd_edge              },  // Устанавливает линию через Двухтактный драйвер (pp) или Открытый сток (od). Параметр 2 обязателен [pp|od]
+ 
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)

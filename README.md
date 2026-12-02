@@ -39,4 +39,4 @@
 2026-11-30 з3.2 Периферия памяти и времени (п3.2.6 Сторожевой таймер) (platform_watchdog_enable, platform_watchdog_feed, platform_watchdog_caused_reset, hang, wdt_enable, reset_reason, <timeout_ms> = 20ms - потеря двух буферов (16.3мс - самая длинная итерация суперцикла))
 2026-11-30 з3.2 Периферия памяти и времени (п3.2.7 Запись звука) (platform_adc_volts, block_stats, print_mic_bias, print_mic_level, cmd_mic_bias, cmd_mic_level, recording.wav)
 2026-12-02 з3.2 Периферия памяти и времени (п3.2.7д Запись в 8 бит) (adc_free_running(bool bits8), if (bits8)  channel_config_set_transfer_data_size(&cfg, DMA_SIZE_8 );)
-2026-12-02 з3.3 Периферия ввода вывода (п3.3.1 Драйверы линии) ()
+2026-12-02 з3.3 Периферия ввода вывода (п3.3.1 Драйверы линии) (331_uart, edge-task/edge-task.h, edge-task.c)

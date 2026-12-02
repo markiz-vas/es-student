@@ -30,3 +30,36 @@ uint32_t platform_led_pin(void);
 bool platform_button_read(platform_button_t btn);
 // возвращает номер пина
 uint32_t platform_button_pin(platform_button_t btn);
+
+
+/// TASK 3.1.1 /// voltage_read /// BEGIN ///
+// напряжение на входе АЦП, выводе GP26, в вольтах
+float platform_voltage_read(void);
+// возвращает номер пина adc
+uint32_t platform_adc_pin(void);
+// возвращает номер канала adc
+uint32_t platform_adc_channel(void);
+// код АЦП в вольты; код может быть дробным, например средним
+float platform_adc_volts(float code);
+
+
+// температура кристалла по встроенному датчику, градусы Цельсия
+float platform_temp_read(void);
+// возвращает номер канала температуры
+uint32_t platform_adc_temp_channel(void);
+/// TASK 3.1.1 /// voltage_read /// END ///
+
+/// TASK 3.3.1 /// line-mode edge_task /// BEGIN ///
+// Информация о состоянии линии
+// режим вывода GP22, который ведёт линию RC-цепи
+typedef enum {
+    PLATFORM_LINE_PUSH_PULL,    // Двухтактный драйвер (англ. push-pull)
+    PLATFORM_LINE_OPEN_DRAIN,   // Открытый сток (англ. open drain)
+} platform_line_mode_t;
+
+// единица или ноль на линии; в режиме открытого стока единица —
+// отпущенная линия, которую поднимает внутренняя подтяжка
+void platform_line_set(platform_line_mode_t mode, bool high);
+// возвращает номер пина линии RC-цепи
+uint32_t platform_line_pin(void);
+/// TASK 3.3.1 /// line-mode edge_task /// END ///

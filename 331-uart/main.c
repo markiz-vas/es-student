@@ -10,6 +10,8 @@
 #include "button-task/button-task.h"
 // Заголовочный файл задачи вычисления π (пи) с прерыванием на другие процессы
 #include "pi-task/pi-task.h"
+// заголовочный файл задача замера фронтов: разряжает линию RC-цепи, поднимает её до 2 В и опускает до 1,3 В, измеряя время каждого фронта.
+#include "edge-task/edge-task.h"
 // заголовочный файл для лога ошибок #include "logging\log.h"
 #include "logging/log.h"
 // заголовочный файл лога информации о приборе // заголовочный файл паспорта прошивки
@@ -96,6 +98,7 @@ enum stopwatch_t {
     STOPWATCH_LED     = 3,  // led
     STOPWATCH_BUTTON  = 4,  // button
     STOPWATCH_PI      = 5,  // pi
+    STOPWATCH_EDGE    = 6,  // edge
 };
 
 
@@ -146,6 +149,7 @@ int main()
     profiling_stopwatch_init(STOPWATCH_LED    , "led"       ); 
     profiling_stopwatch_init(STOPWATCH_BUTTON , "button"    ); 
     profiling_stopwatch_init(STOPWATCH_PI     , "pi"        ); 
+    profiling_stopwatch_init(STOPWATCH_EDGE   , "edge"      ); 
 
     // text-protocol //
     // Инициализация протокола через usb
@@ -183,6 +187,12 @@ int main()
         profiling_start(STOPWATCH_PI);
         pi_task_handle();
         profiling_stop (STOPWATCH_PI);
+
+        // edge-task //
+        // Отработка задачи замера фронтов
+        profiling_start(STOPWATCH_EDGE);
+        edge_task_handle();
+        profiling_stop (STOPWATCH_EDGE);
 
 
         // ТЕОРИЯ //

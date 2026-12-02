@@ -43,7 +43,7 @@ add_library(platform STATIC
 # путь к заголовкам — папка проекта, platform подключает pico_stdlib как PRIVATE;
 target_link_libraries(platform PRIVATE
     pico_stdlib             # основная библиотека SDK
-    # hardware_adc          # для измерения напряжения на плате (АЦП)
+    hardware_adc            # для измерения напряжения на плате (АЦП)
     # hardware_dma          # для подключения контролера (DMA - Direct Memory Access — прямой доступ к памяти)
     # hardware_pwm          # для задания частоты на выводе через PWM (Pulse Width Modulation - Широтно-импульсная модуляция - ШИМ)
     # pico_cyw43_arch_none  # pico_w #  # we need Wifi to access the GPIO, but we don't need anything else
@@ -65,6 +65,7 @@ add_library(logic STATIC
     logic/button-task/button-task.c     # задача кнопок
     logic/led-task/led-task.c           # задача светодиода
     logic/pi-task/pi-task.c             # задача вычисления пи
+    logic/edge-task/edge-task.c         # задача замера фронтов
 )
 
 # путь к заголовкам — папка logic
