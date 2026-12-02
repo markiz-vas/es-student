@@ -524,21 +524,26 @@ static volatile uint32_t block_end_us;              // Время окончан
 static volatile bool block_ready;                   // Флаг, что буфер заполнен
 
 // АЦП в непрерывном режиме с шагом 44,1 кГц, буфер АЦП с запросом DMA на каждый отсчёт
-static void adc_free_running(void) {
+// bits8 — модуль сам отбрасывает 4 младших разряда (true), или берёт 12 бит (false)
+static void adc_free_running(bool bits8) {
     // Выбор канала
     adc_select_input(ADC_CHANNEL); 
     // включает буфер АЦП и запрос DMA
-    adc_fifo_setup(true, true, 1, false, false);
+    adc_fifo_setup(true, true, 1, false, bits8);
     // Время запроса блока DMA (прямого доступа к памяти) [настройка тактовой частоты]
     //adc_set_clkdiv(48000000.0f / 44100 - 1);
     adc_set_clkdiv(ADC_CLOCK_HZ / PLATFORM_SAMPLE_RATE_HZ - 1); 
 
-    /// ТЕОРИЯ т3.2.6///
+    /// ТЕОРИЯ т3.2.6 ///
     // Функция adc_fifo_setup() включает буфер АЦП и запрос DMA, 
     //  который выставляется, как только в буфере окажется хотя бы один отсчёт. 
     //  Канал берёт отсчёты из регистра FIFO модуля АЦП и раскладывает по массиву. 
     //  После adc_run(true) АЦП начинает снимать отсчёты, и через N шагов, 
     //  то есть через N / 44100 секунды, массив заполнен. Всё это время ядро свободно.
+
+    /// ТЕОРИЯ п3.2.7д ///
+    //  Последний аргумент adc_fifo_setup() включает поле SHIFT регистра FCS. 
+    //  С ним АЦП кладёт в свой буфер не 12-битный код, а его старшие 8 бит
 }
 
 // АЦП обратно в режим отсчётов по команде
@@ -575,7 +580,7 @@ bool platform_block_start(uint32_t count) {
     // Проверка условий нормальной работы таймера через модуль DMA
     if (adc_user != ADC_FREE || count == 0 || count > PLATFORM_BLOCK_MAX) return false;
     // АЦП в непрерывном режиме с шагом 44,1 кГц, буфер АЦП с запросом DMA на каждый отсчёт
-    adc_free_running();
+    adc_free_running(false); // передача по 16 бит (false)
 
     // 16-битные передачи из одного адреса в растущий, по запросу АЦП
     dma_channel_config cfg = dma_channel_get_default_config(block_channel); // Получаем инфу о канале
@@ -666,16 +671,18 @@ static void f_on_stream_buffer_init(void) {
 
 // Запустить поток: два буфера по PLATFORM_STREAM_BYTES байт по очереди; 
 bool platform_stream_start(uint8_t bits) {
-    // Прорерка на свободный АЦП и на блоки по 16 бит
+    // Прорерка на свободный АЦП и на блоки по 16 бит (п3.2.7д - по 8 бит)
     // Проверка условий нормальной работы потока через модуль DMA
-    if (adc_user != ADC_FREE || bits != 16) {
+    if ( adc_user != ADC_FREE || (bits != 16 && bits != 8) ) {
         return false;   // false — АЦП занят
     }
 
-    // Максимальное количество данных в потоке (по 16 bit)
+    // флаг 8-ми битовой записи (true - 8 bit, false - 16 bit)
+    bool bits8 = (bits == 8);
+    // Максимальное количество данных в потоке (по 16 bit или по 8 bit)
     stream_samples = PLATFORM_STREAM_BYTES * 8 / bits;
     // АЦП в непрерывном режиме с шагом 44,1 кГц, буфер АЦП с запросом DMA на каждый отсчёт
-    adc_free_running();
+    adc_free_running(bits8);
 
     // канал i пишет в буфер i и по окончании запускает другой канал
     for (int i = 0; i < 2; i++)  {
@@ -684,7 +691,8 @@ bool platform_stream_start(uint8_t bits) {
 
         // 16-битные передачи из одного адреса в растущий, по запросу АЦП
         dma_channel_config cfg = dma_channel_get_default_config(stream_channels[i]);  // Получаем инфу о канале
-        channel_config_set_transfer_data_size(&cfg, DMA_SIZE_16); // Перекинуть блок размером 16 байт
+        if (bits8)  channel_config_set_transfer_data_size(&cfg, DMA_SIZE_8 ); // Перекинуть блок размером 8  байт
+        else        channel_config_set_transfer_data_size(&cfg, DMA_SIZE_16); // Перекинуть блок размером 16 байт
         channel_config_set_read_increment(&cfg, false); // Адрес считывания постоянен (не меняется)
         channel_config_set_write_increment(&cfg, true); // Автоинкремент адреса для записи (заполнение буфера)
         channel_config_set_dreq(&cfg, DREQ_ADC);        // Настраивает источник сигнала запроса на передачу данных (TREQ)
