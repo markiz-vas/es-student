@@ -8,7 +8,8 @@
 #include "hardware/gpio.h"
 // заголовочный файл для считывания напряжения (ADC)
 #include "hardware/adc.h"
-
+// для интерфейса передачи данных (UART)
+#include "hardware/uart.h"
 
 // Pico W devices use a GPIO on the WIFI chip for the LED,
 // so when building for Pico W, CYW43_WL_GPIO_LED_PIN will be defined // pico_w //
@@ -49,6 +50,19 @@ static uint32_t platform_buttons[BUTTONS_COUNT];
 // Информация о состоянии линии (режим вывода GP22, который ведёт линию RC-цепи)
 static volatile platform_line_mode_t platform_line_mode;
 /// TASK 3.3.1 /// line-mode edge_task /// END ///
+
+
+/// TASK 3.3.2 /// uart-task /// BEGIN ///
+// выводы модуля UART0
+#define UART0_TX_PIN 0
+#define UART0_RX_PIN 1
+
+// делитель, формат 8N1, очереди, включение модуля
+#define UART_BAUD 115200
+
+// // Информация о состоянии линии (режим вывода GP22, который ведёт линию RC-цепи)
+// static volatile platform_line_mode_t platform_line_mode;
+/// TASK 3.3.2 /// uart-task /// END ///
 
 
 // Инициализация, настраивает вывод на выход и гасит/зажигает светодиод
@@ -103,12 +117,23 @@ static void f_adc_init(void) {
     adc_set_temp_sensor_enabled(true);  // включить питание датчика
 }
 
-// Инициализация линии uart
+// Инициализация линии edge
 static void f_line_init(void) {
     gpio_init(LINE_PIN);    // Инициализация пина линии uart
     // Устанавливаем: Двухтактный драйвер, логическое состояние - СТОК (LOW)
     platform_line_set(PLATFORM_LINE_PUSH_PULL, false);
 }
+
+// Инициализация вывода uart
+static void f_uart_init(void) {
+    // делитель, формат 8N1, очереди, включение модуля
+    uart_init(uart0, UART_BAUD);    // UART0
+    // true — петля LBE внутри UART0, выводы GP0 и GP1 модулю не отданы;
+    // false — петли нет, выводы отданы UART0
+    platform_uart_loop_set(false);  // функция не СДК
+}
+
+
 
 // запускает стандартный ввод-вывод и настраивает выводы
 void platform_init(void)
@@ -127,8 +152,11 @@ void platform_init(void)
     // Инициализация модуля adc (напряжение и температура)
     f_adc_init();
 
-    // Инициализация линии uart
+    // Инициализация линии edge
     f_line_init();
+
+    // Инициализация вывода uart
+    f_uart_init();
 }
 
 // включить светодиод
@@ -271,4 +299,112 @@ uint32_t platform_line_pin(void) {
     return LINE_PIN;
 }
 /// TASK 3.3.1 /// line-mode edge_task /// END ///
+
+
+/// TASK 3.3.2 /// uart-task /// BEGIN ///
+// возвращает экземпляр аппаратного UART-контроллера // функция, которая переводит имя модуля UART в указатель SDK
+static uart_inst_t *uart_of(platform_uart_t uart) {
+    // Работаем только с UART0 - петля, UART1 - выводы
+    return uart == PLATFORM_UART0 ? uart0 : uart1;
+}
+
+
+// петля и выводы
+// true — петля LBE внутри UART0, выводы GP0 и GP1 модулю не отданы;
+// false — петли нет, выводы отданы UART0
+void platform_uart_loop_set(bool internal) {
+    // пока петля включена, выводы модулю не нужны, и им ставят пустую функцию GPIO_FUNC_NULL
+    uint function = internal ? GPIO_FUNC_NULL : GPIO_FUNC_UART;
+    gpio_set_function(UART0_TX_PIN, function);  // назначения конкретной аппаратной функции конкретному выводу (GPIO)
+    gpio_set_function(UART0_RX_PIN, function);  // назначения конкретной аппаратной функции конкретному выводу (GPIO)
+
+    // Проверка на петлю
+    if (internal) { // петля
+        // атомарно установить биты в 1 в аппаратном регистре UARTCR
+        hw_set_bits(&uart_get_hw(uart0)->cr, UART_UARTCR_LBE_BITS);
+    } else { // петли нет
+        // атомарно установить биты в 0 в аппаратном регистре UARTCR
+        hw_clear_bits(&uart_get_hw(uart0)->cr, UART_UARTCR_LBE_BITS);
+    }
+    // UART_UARTCR_LBE_BITS - макрос из SDK для Raspberry Pi Pico, 
+    //  который представляет собой битовую маску для установки конкретного бита в регистре управления UART (UARTCR)
+    // uart_get_hw - получить доступ к реальному аппаратному экземпляру UART
+}
+
+// очередь приёма пуста, признаки ошибок сброшены
+void platform_uart_clear(platform_uart_t uart) {
+    // возвращает экземпляр аппаратного UART-контроллера
+    uart_inst_t *u = uart_of(uart);
+
+    // uart_is_readable проверяет, есть ли в буфере приёма (RX FIFO) 
+    //  UART-периферии микроконтроллера RP2040 какие-то данные
+    while (uart_is_readable(u)) {
+        (void)uart_get_hw(u)->dr; // выход, если данных нет
+    }
+
+    // запись в UARTECR сбрасывает признаки ошибок
+    uart_get_hw(u)->rsr = 0;
+
+    // Очистка, передача и приём. Регистры UARTRSR и UARTECR — один адрес, в SDK это поле rsr. 
+    //  Чтение даёт накопленные признаки ошибок, запись сбрасывает их
+}
+
+// кладёт байт в очередь передачи; false — очередь полна
+bool platform_uart_put(platform_uart_t uart, uint8_t byte) {
+    // возвращает экземпляр аппаратного UART-контроллера
+    uart_inst_t *u = uart_of(uart);
+
+    // uart_is_writable проверяет, есть ли в буфере передатчика (TX FIFO) 
+    //  место для новых данных
+    if (!uart_is_writable(u)) return false; // нет места - выход
+
+    // место в очереди есть, поэтому uart_putc_raw() не ждёт
+    uart_putc_raw(u, byte); // отправляет один символ по UART
+    return true;            // Символ отправлен
+}
+
+// передатчик ещё работает: байты в очереди или в сдвиговом регистре
+bool platform_uart_busy(platform_uart_t uart) {
+    // uart_get_hw - получить доступ к реальному аппаратному экземпляру UART
+    return uart_get_hw(uart_of(uart))->fr & UART_UARTFR_BUSY_BITS;
+    // UART_UARTFR_BUSY_BITS — это макрос, который определяет битовую маску для проверки состояния бита BUSY 
+}
+
+// всё принятое с прошлой очистки, не больше size байтов
+size_t platform_uart_read(platform_uart_t uart, uint8_t *data, size_t size) {
+    // возвращает экземпляр аппаратного UART-контроллера
+    uart_inst_t *u = uart_of(uart);
+    size_t n = 0;
+
+    // uart_is_readable проверяет, есть ли в буфере приёма (RX FIFO) 
+    //  UART-периферии микроконтроллера RP2040 какие-то данные
+    while (uart_is_readable(u) && n < size) {
+        // сначала data[n]; затем n++;
+        // uart_get_hw - получить доступ к реальному аппаратному экземпляру UART
+        data[n++] = uart_get_hw(u)->dr & 0xff;
+    }
+
+    return n;
+}
+
+// признаки ошибок приёма с прошлой очистки
+uint32_t platform_uart_errors(platform_uart_t uart) {
+    // uart_get_hw - получить доступ к реальному аппаратному экземпляру UART
+    return uart_get_hw(uart_of(uart))->rsr & 0xf;
+}
+
+/// Теория п3.3.2 ///
+// Цикл в platform_uart_clear() и platform_uart_read() не ждёт. 
+//  Он кончается, как только очередь приёма опустела. 
+//  Байт кладут в очередь, только если в ней есть место, 
+//  флаг TXFF проверяет uart_is_writable(). 
+//  Готовые функции uart_getc() и uart_puts() здесь не годятся. 
+//  Первая ждёт символа и отбрасывает признаки ошибок, вторая ждёт места в очереди. 
+//  Признаки каждого символа лежат в битах 11:8 регистра данных, 
+//  но здесь их читают сразу за всю строку из UARTRSR.
+
+//  BUSY нужен задаче, чтобы узнать конец передачи. 
+//  TXFE становится единицей раньше, пока последний байт ещё идёт по линии
+/// TASK 3.3.2 /// uart-task /// END ///
+
 

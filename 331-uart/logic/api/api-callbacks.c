@@ -30,6 +30,8 @@
 #include "pi-task/pi-task.h"
 // заголовочный файл задача замера фронтов: разряжает линию RC-цепи, поднимает её до 2 В и опускает до 1,3 В, измеряя время каждого фронта.
 #include "edge-task/edge-task.h"
+// заголовочный файл задача обмена по UART.
+#include "uart-task/uart-task.h"
 
 
 // Число без знака из десятичной записи. false — в записи не только цифры
@@ -421,6 +423,94 @@ static void cmd_edge(const command_t *command) {
 /// EDGE-TASK /// END ///
 
 
+/// UART-TASK /// END ///
+// print_bytes(): байты подряд, непечатные (isprint() == 0) — точкой
+void print_bytes(const uint8_t *data, size_t size) {
+    printf("rx: ");
+    for (uint32_t i = 0; i < size; i++) {
+        if (isprint(data[i]) == 0)
+            printf(".");
+        else
+            printf("%c", (char)data[i]);
+    }
+    printf(" ");
+}
+
+// print_errors(): err: none или err: и через пробел FE, PE, BE, OE по битам признаков
+void print_errors(uint32_t errors) {
+    printf("err: ");
+
+    // Ошибок нет
+    if (errors == 0) {
+        printf("none");
+    } else {
+        // Ошибки через пробел FE, PE, BE, OE по битам признаков
+        if (errors & (1u << PLATFORM_UART_FE)) printf("FE "); // if (errors & (1u << 0))            
+        if (errors & (1u << PLATFORM_UART_PE)) printf("PE "); // if (errors & (1u << 1))            
+        if (errors & (1u << PLATFORM_UART_BE)) printf("BE "); // if (errors & (1u << 2))
+        if (errors & (1u << PLATFORM_UART_OE)) printf("OE "); // if (errors & (1u << 3))
+    }
+
+    printf("\n");
+}
+
+// cmd_loop(): аргумент internal или pins, иначе error: usage loop internal|pins
+// platform_uart_loop_set(), ответ loop: <аргумент>
+static void cmd_loop(const command_t *command) {
+// Аргумент <internal|pins> обязателен
+    if (command->argc != 2) {
+        printf("error: usage loop internal|pins\n"); //ошибка
+        return; //ранний выход с ошибкой
+    }
+
+     // Проверка второго параметра на допустимыез значения [internal|pins]
+    if (strcmp(command->argv[0], "internal") == 0 || strcmp(command->argv[0], "pins") == 0) {
+        // Флаг петли
+        bool internal = strcmp(command->argv[0], "internal") == 0;
+        // true — петля LBE внутри UART0, выводы GP0 и GP1 модулю не отданы;
+        // false — петли нет, выводы отданы UART0
+        platform_uart_loop_set(internal);
+        // Печать флага
+        printf("loop: %s\n", command->argv[0]);
+    } else {
+        printf("error: usage loop internal|pins\n"); //ошибка
+    }
+}
+
+// print_echo(): rx: <принятое> <признаки>, например rx: ping err: none
+static void print_echo(const uint8_t *data, size_t size, uint32_t errors) {
+    print_bytes(data, size);    // буфер и размер
+    print_errors(errors);       // количество обшибок
+}
+
+// cmd_echo(): аргумент не один — error: usage echo <text>
+// строка длиннее 32 символов — error: text longer than 32
+// задача не приняла обмен — error: uart is busy
+// иначе обмен UART0 → UART0 с функцией print_echo
+static void cmd_echo(const command_t *command) {
+    // предел очереди приема UART
+    #define UART_MAX_TXT 32
+
+    // Проверка, что есть второй аргумент
+    if (command->argc == 2) {
+        // Длина строки не превышает максимум (32)
+        if (strlen(command->argv[0]) <= UART_MAX_TXT) {
+            // Запущена ли задача?
+            bool started = uart_task_start(PLATFORM_UART0, PLATFORM_UART0, (const uint8_t *)command->argv[0], strlen(command->argv[0]), print_echo);
+            if (!started) {
+                printf("error: uart is busy\n"); //ошибка
+            }
+        } else {
+            printf("error: text longer than %d\n", UART_MAX_TXT); //ошибка
+        }
+    } else {
+        printf("error: usage echo <text>\n"); //ошибка
+    }
+}
+/// UART-TASK /// END ///
+
+
+
 // Массив команд для декодирования COM-порта
 const api_command_t api_commands[] = {
     // "имя команды"    , "описание команды (латиница!)"            , функция-обратный вызов},  // Описание команды (кирилица!)
@@ -436,7 +526,8 @@ const api_command_t api_commands[] = {
     {"profiling"        , "print all stopwatches [id_stopwatch]"    , cmd_profiling         },  // Выводит результаты всех заведённых секундомеров с момента сброса [Выбранного секундомера]
     {"profiling_reset"  , "reset all stopwatches [id_stopwatch]"    , cmd_profiling_reset   },  // Сбрасывает результаты всех секундомеров [Выбранного секундомера]
     {"edge"             , "rise and fall of the RC line: edge pp|od", cmd_edge              },  // Устанавливает линию через Двухтактный драйвер (pp) или Открытый сток (od). Параметр 2 обязателен [pp|od]
- 
+    { "loop"            , "UART0 loopback: loop internal|pins"      , cmd_loop              },  // Установить работу UART0 как петли (или нет петли) [internal|pins]
+    { "echo"            , "text through UART0 and back: echo <text>", cmd_echo              },  // Запуск задачи через петлю, что ввели, то и вернуло в консоль
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)

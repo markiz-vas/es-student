@@ -6,8 +6,6 @@
 // заголовочный файл работы со временем
 #include "systime/systime.h"
 
-// #include <string.h>
-
 
 // пороги (TIMEOUT - 2 секунды)
 #define EMPTY_V 0.05f

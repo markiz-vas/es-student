@@ -12,6 +12,8 @@
 #include "pi-task/pi-task.h"
 // заголовочный файл задача замера фронтов: разряжает линию RC-цепи, поднимает её до 2 В и опускает до 1,3 В, измеряя время каждого фронта.
 #include "edge-task/edge-task.h"
+// заголовочный файл задача обмена по UART.
+#include "uart-task/uart-task.h"
 // заголовочный файл для лога ошибок #include "logging\log.h"
 #include "logging/log.h"
 // заголовочный файл лога информации о приборе // заголовочный файл паспорта прошивки
@@ -99,6 +101,7 @@ enum stopwatch_t {
     STOPWATCH_BUTTON  = 4,  // button
     STOPWATCH_PI      = 5,  // pi
     STOPWATCH_EDGE    = 6,  // edge
+    STOPWATCH_UART    = 7,  // uart
 };
 
 
@@ -150,6 +153,7 @@ int main()
     profiling_stopwatch_init(STOPWATCH_BUTTON , "button"    ); 
     profiling_stopwatch_init(STOPWATCH_PI     , "pi"        ); 
     profiling_stopwatch_init(STOPWATCH_EDGE   , "edge"      ); 
+    profiling_stopwatch_init(STOPWATCH_UART   , "uart"      ); 
 
     // text-protocol //
     // Инициализация протокола через usb
@@ -192,6 +196,12 @@ int main()
         // Отработка задачи замера фронтов
         profiling_start(STOPWATCH_EDGE);
         edge_task_handle();
+        profiling_stop (STOPWATCH_EDGE);
+
+        // uart-task //
+        // Отработка задачи обмена по UART
+        profiling_start(STOPWATCH_EDGE);
+        uart_task_handle();
         profiling_stop (STOPWATCH_EDGE);
 
 

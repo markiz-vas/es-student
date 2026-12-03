@@ -6,6 +6,8 @@
 #include <stdbool.h>
 // ради типа uintptr_t, uint32_t, uint16_t, uint8_t
 #include <stdint.h>
+// для работы с памятью и базовыми типами данных (NULL, size_t)
+#include <stddef.h>
 
 // Кнопки на плате и пины к которым они подключены (номера задаются в platform.c в init)
 typedef enum {
@@ -13,7 +15,6 @@ typedef enum {
     BUTTON_PERIOD,  // 1 кнопка переключения частоты мигания светодиода
     BUTTONS_COUNT,  // 2 - количество кнопок (автоинкремент при создании типа по умолчанию)
 } platform_button_t;
-
 
 
 // запускает стандартный ввод-вывод и настраивает выводы
@@ -63,3 +64,46 @@ void platform_line_set(platform_line_mode_t mode, bool high);
 // возвращает номер пина линии RC-цепи
 uint32_t platform_line_pin(void);
 /// TASK 3.3.1 /// line-mode edge_task /// END ///
+
+
+/// TASK 3.3.2 /// uart-task /// BEGIN ///
+// С каким портом UART работаем
+// модули UART: UART0 — GP0 (TX) и GP1 (RX), UART1 — GP8 (TX) и GP9 (RX)
+typedef enum {
+    PLATFORM_UART0, // 0 // UART0 — GP0 (TX) и GP1 (RX)
+    PLATFORM_UART1, // 1 // UART1 — GP8 (TX) и GP9 (RX)
+} platform_uart_t;
+
+// признаки ошибок приёма, биты регистра UARTRSR
+#define PLATFORM_UART_FE 0x1
+#define PLATFORM_UART_PE 0x2
+#define PLATFORM_UART_BE 0x4
+#define PLATFORM_UART_OE 0x8
+/// ТЕОРИЯ т3.3.4 ///
+// FE, ошибка кадра, — на месте стоп-бита оказался ноль;
+// PE, ошибка чётности, — число единиц не совпало с выбранной чётностью;
+// BE, разрыв линии, — линия держала ноль дольше целого символа; в очередь при этом попадает один нулевой символ.
+// OE, переполнение, в бите 11, относится не к символу. 
+//  Он ставится, когда очередь приёма полна, а в сдвиговом регистре собран следующий символ. 
+//  Этот символ теряется, очередь остаётся целой, а признак переполнения приходит с первым символом, 
+//  который после этого удастся положить в очередь.
+
+// true — петля LBE внутри UART0, выводы GP0 и GP1 модулю не отданы;
+// false — петли нет, выводы отданы UART0
+void platform_uart_loop_set(bool internal);
+
+// очередь приёма пуста, признаки ошибок сброшены
+void platform_uart_clear(platform_uart_t uart);
+
+// кладёт байт в очередь передачи; false — очередь полна
+bool platform_uart_put(platform_uart_t uart, uint8_t byte);
+
+// передатчик ещё работает: байты в очереди или в сдвиговом регистре
+bool platform_uart_busy(platform_uart_t uart);
+
+// всё принятое с прошлой очистки, не больше size байтов
+size_t platform_uart_read(platform_uart_t uart, uint8_t *data, size_t size);
+
+// признаки ошибок приёма с прошлой очистки
+uint32_t platform_uart_errors(platform_uart_t uart);
+/// TASK 3.3.2 /// uart-task /// END ///
