@@ -8,6 +8,8 @@
 #include <stdlib.h>
 // для работы со строками, strcmp() и memset()
 #include <string.h>
+// Ради ULONG_MAX, LONG_MAX
+#include <limits.h>
 
 // ради типов SDK, [getchar_timeout_us], [PICO_ERROR_TIMEOUT], NULL, uint, _time_us_64()
 // #include "pico/stdlib.h"
@@ -36,14 +38,13 @@
 
 // Число без знака из десятичной записи. false — в записи не только цифры
 // или число не помещается в uint32_t.
-static bool parse_u32(const char *text, uint32_t *value)
-{
+static bool parse_u32(const char *text, uint32_t *value) {
     // strtoul приняла бы и знак: из "-1" получилось бы 4294967295
     if (!isdigit((unsigned char)text[0])) return false;
 
     char *end;  // Сюда возвращается символ после числа
     errno = 0;  // #include <errno.h> // Если число не поместилось в тип
-    unsigned long number = strtoul(text, &end, 10); // #include <stdlib.h> // Перевод в число
+    unsigned long number = strtoul(text, &end, 10); // #include <stdlib.h> // Перевод в число unsigned long
 
     // после числа остались символы или число не поместилось
     if (*end != '\0' || errno == ERANGE || number > UINT32_MAX) return false;
@@ -73,6 +74,21 @@ static bool parse_u32(const char *text, uint32_t *value)
     //  Обе проверки приходится делать самим.
 }
 
+// Число без знака из десятичной записи. false — в записи не только цифры
+// или число не помещается в int32_t.
+static bool parse_int32(const char *text, int32_t *value) {
+    char *end;  // Сюда возвращается символ после числа
+    errno = 0;  // #include <errno.h> // Если число не поместилось в тип
+    long number = (long)strtoul(text, &end, 10); // #include <stdlib.h> // Перевод в число unsigned long
+
+    // после числа остались символы или число не поместилось
+    if (*end != '\0' || errno == ERANGE || number > INT32_MAX || number < (-1*INT32_MAX) ) return false;
+
+    // Приведение к типу число и возврат его
+    *value = (int32_t)number;
+    // Это число, всё хорошо
+    return true;
+}
 
 
 
@@ -248,8 +264,7 @@ static void print_profiling_id(uint32_t id) {
 }
 
 // Выводит результаты всех заведённых секундомеров с момента сброса [Выбранного секундомера]
-static void cmd_profiling(const command_t *command) 
-{
+static void cmd_profiling(const command_t *command) {
     bool isAll  = true;
     uint32_t arg_id = 0;
     // Проверяем второй аргумент
@@ -424,9 +439,11 @@ static void cmd_edge(const command_t *command) {
 
 
 /// UART-TASK /// END ///
-// print_bytes(): байты подряд, непечатные (isprint() == 0) — точкой
-void print_bytes(const uint8_t *data, size_t size) {
-    printf("rx: ");
+// Печать буфер данных
+void print_bytes(const uint8_t *data, size_t size, char *prefix) {
+    // print_bytes(): байты подряд, непечатные (isprint() == 0) — точкой
+    // printf("rx: ");
+    printf("%s", prefix);
     for (uint32_t i = 0; i < size; i++) {
         if (isprint(data[i]) == 0)
             printf(".");
@@ -436,8 +453,9 @@ void print_bytes(const uint8_t *data, size_t size) {
     printf(" ");
 }
 
-// print_errors(): err: none или err: и через пробел FE, PE, BE, OE по битам признаков
+// Печать ошибок протокола UART
 void print_errors(uint32_t errors) {
+    // print_errors(): err: none или err: и через пробел FE, PE, BE, OE по битам признаков
     printf("err: ");
 
     // Ошибок нет
@@ -445,25 +463,31 @@ void print_errors(uint32_t errors) {
         printf("none");
     } else {
         // Ошибки через пробел FE, PE, BE, OE по битам признаков
-        if (errors & (1u << PLATFORM_UART_FE)) printf("FE "); // if (errors & (1u << 0))            
-        if (errors & (1u << PLATFORM_UART_PE)) printf("PE "); // if (errors & (1u << 1))            
-        if (errors & (1u << PLATFORM_UART_BE)) printf("BE "); // if (errors & (1u << 2))
-        if (errors & (1u << PLATFORM_UART_OE)) printf("OE "); // if (errors & (1u << 3))
+        // if (errors & (1u << 0)) printf("FE ");     // 0 - это биты (0001), проверка сдвигом
+        // if (errors & (1u << 1)) printf("PE ");     // 1 - это биты (0010), проверка сдвигом
+        // if (errors & (1u << 2)) printf("BE ");     // 2 - это биты (0100), проверка сдвигом
+        // if (errors & (1u << 3)) printf("OE ");     // 3 - это биты (1000), проверка сдвигом
+        if (errors & PLATFORM_UART_FE) printf("FE "); // 1 - это не биты, это значения в 10-й системе (0001)
+        if (errors & PLATFORM_UART_PE) printf("PE "); // 2 - это не биты, это значения в 10-й системе (0010)
+        if (errors & PLATFORM_UART_BE) printf("BE "); // 4 - это не биты, это значения в 10-й системе (0100)
+        if (errors & PLATFORM_UART_OE) printf("OE "); // 8 - это не биты, это значения в 10-й системе (1000)
     }
 
     printf("\n");
 }
 
-// cmd_loop(): аргумент internal или pins, иначе error: usage loop internal|pins
-// platform_uart_loop_set(), ответ loop: <аргумент>
+// Установить работу UART0 как петли (или нет петли) [internal|pins]
 static void cmd_loop(const command_t *command) {
-// Аргумент <internal|pins> обязателен
+    // cmd_loop(): аргумент internal или pins, иначе error: usage loop internal|pins
+    // platform_uart_loop_set(), ответ loop: <аргумент>
+
+    // Аргумент <internal|pins> обязателен
     if (command->argc != 2) {
         printf("error: usage loop internal|pins\n"); //ошибка
         return; //ранний выход с ошибкой
     }
 
-     // Проверка второго параметра на допустимыез значения [internal|pins]
+    // Проверка второго параметра на допустимыез значения [internal|pins]
     if (strcmp(command->argv[0], "internal") == 0 || strcmp(command->argv[0], "pins") == 0) {
         // Флаг петли
         bool internal = strcmp(command->argv[0], "internal") == 0;
@@ -477,17 +501,20 @@ static void cmd_loop(const command_t *command) {
     }
 }
 
-// print_echo(): rx: <принятое> <признаки>, например rx: ping err: none
+// Печать эхо (данные из буфера и ошибки) (обратный вызов)
 static void print_echo(const uint8_t *data, size_t size, uint32_t errors) {
-    print_bytes(data, size);    // буфер и размер
-    print_errors(errors);       // количество обшибок
+    // print_echo(): rx: <принятое> <признаки>, например rx: ping err: none
+    print_bytes(data, size, "rx: ");    // буфер и размер + prefix
+    print_errors(errors);               // количество обшибок
 }
 
-// cmd_echo(): аргумент не один — error: usage echo <text>
-// строка длиннее 32 символов — error: text longer than 32
-// задача не приняла обмен — error: uart is busy
-// иначе обмен UART0 → UART0 с функцией print_echo
+// Запуск задачи через петлю, что ввели, то и вернуло в консоль
 static void cmd_echo(const command_t *command) {
+    // cmd_echo(): аргумент не один — error: usage echo <text>
+    // строка длиннее 32 символов — error: text longer than 32
+    // задача не приняла обмен — error: uart is busy
+    // иначе обмен UART0 → UART0 с функцией print_echo
+    
     // предел очереди приема UART
     #define UART_MAX_TXT 32
 
@@ -496,6 +523,7 @@ static void cmd_echo(const command_t *command) {
         // Длина строки не превышает максимум (32)
         if (strlen(command->argv[0]) <= UART_MAX_TXT) {
             // Запущена ли задача?
+            // Приводим входящий текст к битам (const uint8_t *) и передаем его в функцию uart_task_start
             bool started = uart_task_start(PLATFORM_UART0, PLATFORM_UART0, (const uint8_t *)command->argv[0], strlen(command->argv[0]), print_echo);
             if (!started) {
                 printf("error: uart is busy\n"); //ошибка
@@ -507,27 +535,185 @@ static void cmd_echo(const command_t *command) {
         printf("error: usage echo <text>\n"); //ошибка
     }
 }
+
+// Печать принятого на входе UART0 (обратный вызов)
+static void print_link_back(const uint8_t *data, size_t size, uint32_t errors) {
+    // print_link_back(): 1->0: <принятое> <признаки>
+    print_bytes(data, size, "1->0: ");  // буфер и размер + prefix
+    print_errors(errors);               // количество обшибок
+}
+
+// Печать принятого на входе UART1 и вызов отправки данных назад в UART0 (обратный вызов)
+static void print_link_forth(const uint8_t *data, size_t size, uint32_t errors) {
+    // print_link_forth(): 0->1: <принятое> <признаки>, затем обмен UART1 → UART0 с принятыми байтами и функцией print_link_back
+    print_bytes(data, size, "0->1: ");  // буфер и размер + prefix
+    print_errors(errors);               // количество обшибок
+
+    // Приводим входящий текст к битам (const uint8_t *) и передаем его в функцию uart_task_start
+    bool started = uart_task_start(PLATFORM_UART1, PLATFORM_UART0, data, size, print_link_back);
+    if (!started) {
+        printf("error: uart is busy\n"); //ошибка
+    }
+}
+
+
+// Передать текст от UART0 в UART1 и обратно
+static void cmd_link(const command_t *command) {
+    // cmd_link(): проверки аргумента как у echo, обмен UART0 → UART1 с print_link_forth
+    
+    // предел очереди приема UART
+    #define UART_MAX_TXT 32
+
+    // Проверка, что есть второй аргумент
+    if (command->argc == 2) {
+        // Длина строки не превышает максимум (32)
+        if (strlen(command->argv[0]) <= UART_MAX_TXT) {
+            // Запущена ли задача?
+            // Приводим входящий текст к битам (const uint8_t *) и передаем его в функцию uart_task_start
+            bool started = uart_task_start(PLATFORM_UART0, PLATFORM_UART1, (const uint8_t *)command->argv[0], strlen(command->argv[0]), print_link_forth);
+            if (!started) {
+                printf("error: uart is busy\n"); //ошибка
+            }
+        } else {
+            printf("error: text longer than %d\n", UART_MAX_TXT); //ошибка
+        }
+    } else {
+        printf("error: usage link <text>\n"); //ошибка
+    }
+}
+
+// Сдвиг скорости передачи данных UART1 в бодах, параметр задаётся в процентах. Ограничение: [-50%..+50%]
+static void cmd_baud_shift(const command_t *command) {
+    // cmd_baud_shift(): аргумент не одно целое число — error: usage baud_shift <percent>
+    // процент вне −50..50 — error: percent must be -50..50
+    // скорость UART1 = 115200 * (100 + процент) / 100,
+    // ответ baud_shift: uart1 <скорость из platform_uart_baud_set()> baud
+    
+    // Аргумент <percent> обязателен
+    if (command->argc != 2) {
+        printf("error: usage baud_shift <percent>\n"); //ошибка
+        return; //ранний выход с ошибкой
+    }
+
+    // Проценты изменения скорости UART
+    int32_t percent;   // Сюда возвращается число
+    // Проверка на число и перевод строки в число (может быть отрицательным)
+    bool isNumber = parse_int32(command->argv[0], &percent);
+
+    // Это число? 
+    if (isNumber) {
+        // Установить изменение скорости (-50 <= percent <= 50)
+        if (percent < -50 || percent > 50) {
+            printf("error: percent must be -50..50\n"); //ошибка
+        }else {
+            // скорость в бодах
+            #define UART_BAUD 115200
+            // Вычисляем новую скорость с учетом процентов
+            uint32_t uart_baud = UART_BAUD * (100 + percent) / 100;
+            // Установка скорости (возвращает скорость, которая получилась после округления делителя)
+            uint32_t baud = platform_uart_baud_set(PLATFORM_UART1, uart_baud);
+            // Печать ответа
+            printf("baud_shift: uart1 %u baud\n", (unsigned)baud);
+        }//(-50 <= percent <= 50)    
+    } else {
+        // Второй аргумент должен быть числом (число больше нуля)
+        printf("error: usage baud_shift <percent>\n"); //ошибка
+        //printf("error: usage led_period <period_ms> [%s]\n", command->argv[0]);
+    }
+}
+
+// строка команды text: ровно 32 символа, столько же мест в очереди приёма
+static const char text_line[] = "0123456789ABCDEFGHIJKLMNOPQRSTUV";
+
+// Печать текста с учетом размера буфера (обратный вызов)
+static void print_text(const uint8_t *data, size_t size, uint32_t errors) {
+    // print_text(): text: <число байтов> chars <принятое> <признаки>
+    printf("text: %u", (unsigned)size); // печать длину байт (без перевода на следующую строку)
+    print_bytes(data, size, " chars "); // буфер и размер + prefix
+    print_errors(errors);               // количество обшибок
+}
+
+// Передать 32 символа из UART1 в UART0 с заданными параметрами (тест передачи text_line)
+static void cmd_text(const command_t *command) {
+    // cmd_text(): обмен UART1 → UART0 со строкой text_line и функцией print_text
+    
+    // предел очереди приема UART
+    #define UART_MAX_TXT 32
+
+    // Длина строки не превышает максимум (32)
+    if (strlen(text_line) <= UART_MAX_TXT) {
+        // Запущена ли задача?
+        // Приводим входящий текст к битам (const uint8_t *) и передаем его в функцию uart_task_start
+        bool started = uart_task_start(PLATFORM_UART1, PLATFORM_UART0, (const uint8_t *)text_line, strlen(text_line), print_text);
+        if (!started) {
+            printf("error: uart is busy\n"); //ошибка
+        }
+    } else {
+        printf("error: text longer than %d\n", UART_MAX_TXT); //ошибка
+    }
+}
+
+// Настройка четности, два аргумента: <rx>-UART0 <tx>-UART1 (none|even|odd)
+static void cmd_parity(const command_t *command) {
+    // cmd_parity(): два аргумента из none, even, odd, иначе error: usage parity none|even|odd none|even|odd
+    // первый — UART0, приёмник text, второй — UART1, передатчик text,
+    // ответ parity: uart0 <первый>, uart1 <второй>
+    
+    // Аргумент <rx> <tx> обязателен
+    if (command->argc != 3) {
+        printf("error: usage parity none|even|odd none|even|odd\n"); //ошибка
+        return; //ранний выход с ошибкой
+    }
+
+    // Проверка второго и третьего параметра на допустимыез значения [none|even|odd]
+    if (strcmp(command->argv[0], "none") == 0 || strcmp(command->argv[0], "even") == 0 || strcmp(command->argv[0], "odd") == 0 || 
+        strcmp(command->argv[1], "none") == 0 || strcmp(command->argv[1], "even") == 0 || strcmp(command->argv[1], "odd") == 0) {
+        
+        // Режим четности
+        platform_parity_t parity0;
+        platform_parity_t parity1;
+        if (strcmp(command->argv[0], "none") == 0) parity0 = PLATFORM_PARITY_NONE;
+        if (strcmp(command->argv[1], "none") == 0) parity1 = PLATFORM_PARITY_NONE;
+        if (strcmp(command->argv[0], "even") == 0) parity0 = PLATFORM_PARITY_EVEN;
+        if (strcmp(command->argv[1], "even") == 0) parity1 = PLATFORM_PARITY_EVEN;
+        if (strcmp(command->argv[0], "odd" ) == 0) parity0 = PLATFORM_PARITY_ODD ;
+        if (strcmp(command->argv[1], "odd" ) == 0) parity1 = PLATFORM_PARITY_ODD ;
+
+        // Установить работу с битом четности
+        platform_uart_parity_set(PLATFORM_UART0, parity0);
+        platform_uart_parity_set(PLATFORM_UART1, parity1);
+        // Печать
+        printf("parity: uart0 %s, uart1 %s\n", command->argv[0], command->argv[1]);
+    } else {
+        printf("error: usage parity none|even|odd none|even|odd\n"); //ошибка
+    }
+}
+
 /// UART-TASK /// END ///
 
 
 
 // Массив команд для декодирования COM-порта
 const api_command_t api_commands[] = {
-    // "имя команды"    , "описание команды (латиница!)"            , функция-обратный вызов},  // Описание команды (кирилица!)
-    {"info"             , "device passport [device, firmware, all]" , cmd_info              },  // Паспорт устройства (2-й аргумент - паспорт проекта)
-    {"uptime"           , "time since reset"                        , cmd_uptime            },  // Печатает монотонное время прибора, в миллисекундах
-    {"led_enable"       , "enable led (on)"                         , cmd_led_enable        },  // Включить светодиод (горит)
-    {"led_disable"      , "disable led (off)"                       , cmd_led_disable       },  // Выключить светодиод (потух)
-    {"led_blink"        , "make led blink (period in ms)"           , cmd_led_blink         },  // Моргание светодиода (моргает)
-    {"led_period"       , "set period blink in ms: led_period (ms)" , cmd_led_period        },  // Установить период светодиода в милисекундах (ms)
-    {"button"           , "button status and count of presses"      , cmd_button            },  // Состояние кнопки и число нажатий
-    {"pi_start"         , "start calculate pi: pi_start [terms]"    , cmd_pi_start          },  // Старт вычисления  π 
-    {"pi"               , "print pi and time calc in ms"            , cmd_pi                },  // Печатает значение π и время расчёта в миллисекундах
-    {"profiling"        , "print all stopwatches [id_stopwatch]"    , cmd_profiling         },  // Выводит результаты всех заведённых секундомеров с момента сброса [Выбранного секундомера]
-    {"profiling_reset"  , "reset all stopwatches [id_stopwatch]"    , cmd_profiling_reset   },  // Сбрасывает результаты всех секундомеров [Выбранного секундомера]
-    {"edge"             , "rise and fall of the RC line: edge pp|od", cmd_edge              },  // Устанавливает линию через Двухтактный драйвер (pp) или Открытый сток (od). Параметр 2 обязателен [pp|od]
-    { "loop"            , "UART0 loopback: loop internal|pins"      , cmd_loop              },  // Установить работу UART0 как петли (или нет петли) [internal|pins]
-    { "echo"            , "text through UART0 and back: echo <text>", cmd_echo              },  // Запуск задачи через петлю, что ввели, то и вернуло в консоль
+    // "имя команды"    , "описание команды (латиница!)"                    , функция-обратный вызов},  // Описание команды (кирилица!)
+    {"info"             , "device passport [device, firmware, all]"         , cmd_info              },  // Паспорт устройства (2-й аргумент - паспорт проекта)
+    {"uptime"           , "time since reset"                                , cmd_uptime            },  // Печатает монотонное время прибора, в миллисекундах
+    {"led_enable"       , "enable led (on)"                                 , cmd_led_enable        },  // Включить светодиод (горит)
+    {"led_disable"      , "disable led (off)"                               , cmd_led_disable       },  // Выключить светодиод (потух)
+    {"led_blink"        , "make led blink (period in ms)"                   , cmd_led_blink         },  // Моргание светодиода (моргает)
+    {"led_period"       , "set period blink in ms: led_period (ms)"         , cmd_led_period        },  // Установить период светодиода в милисекундах (ms)
+    {"button"           , "button status and count of presses"              , cmd_button            },  // Состояние кнопки и число нажатий
+    {"pi_start"         , "start calculate pi: pi_start [terms]"            , cmd_pi_start          },  // Старт вычисления  π 
+    {"pi"               , "print pi and time calc in ms"                    , cmd_pi                },  // Печатает значение π и время расчёта в миллисекундах
+    {"profiling"        , "print all stopwatches [id_stopwatch]"            , cmd_profiling         },  // Выводит результаты всех заведённых секундомеров с момента сброса [Выбранного секундомера]
+    {"profiling_reset"  , "reset all stopwatches [id_stopwatch]"            , cmd_profiling_reset   },  // Сбрасывает результаты всех секундомеров [Выбранного секундомера]
+    {"edge"             , "rise and fall of the RC line: edge pp|od"        , cmd_edge              },  // Устанавливает линию через Двухтактный драйвер (pp) или Открытый сток (od). Параметр 2 обязателен [pp|od]
+    { "loop"            , "UART0 loopback: loop internal|pins"              , cmd_loop              },  // Установить работу UART0 как петли (или нет петли) [internal|pins]
+    { "echo"            , "text through UART0 and back: echo <text>"        , cmd_echo              },  // Запуск задачи через петлю, что ввели, то и вернуло в консоль
+    { "link"            , "text from UART0 to UART1 and back: link <text>"  , cmd_link              },  // Передать текст от UART0 в UART1 и обратно
+    { "baud_shift"      , "shift UART1 baud rate: baud_shift <percent>"     , cmd_baud_shift        },  // Сдвиг скорости передачи данных UART1 в бодах, параметр задаётся в процентах. Ограничение: [-50%..+50%]
+    { "text"            , "32 characters from UART1 to UART0"               , cmd_text              },  // Передать 32 символа из UART1 в UART0 с заданными параметрами (тест передачи text_line)
+    { "parity"          , "parity of UART0 and UART1: parity <rx> <tx>"     , cmd_parity            },  // Настройка четности, два аргумента: <rx>-UART0 <tx>-UART1 (none|even|odd)
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)

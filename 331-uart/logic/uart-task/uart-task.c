@@ -41,8 +41,8 @@ bool uart_task_start(platform_uart_t tx, platform_uart_t rx, const uint8_t *data
     platform_uart_clear(rx);
 
     // Регистры
-    tx_uart = tx;
-    rx_uart = rx;
+    tx_uart = tx;   // Передатчик
+    rx_uart = rx;   // Приемник
     // скопировать определённое количество байт из одной области памяти в другую
     memcpy(tx_data, data, size);
     tx_size = size;             // Размер данных

@@ -57,12 +57,14 @@ static volatile platform_line_mode_t platform_line_mode;
 #define UART0_TX_PIN 0
 #define UART0_RX_PIN 1
 
-// делитель, формат 8N1, очереди, включение модуля
-#define UART_BAUD 115200
+// выводы модуля UART1
+#define UART1_TX_PIN 8
+#define UART1_RX_PIN 9
 
-// // Информация о состоянии линии (режим вывода GP22, который ведёт линию RC-цепи)
-// static volatile platform_line_mode_t platform_line_mode;
-/// TASK 3.3.2 /// uart-task /// END ///
+// делитель, формат 8N1, очереди, включение модуля (скорость в бодах)
+#define UART_BAUD 115200
+/// TASK 3.3.3 /// uart-task /// END ///
+
 
 
 // Инициализация, настраивает вывод на выход и гасит/зажигает светодиод
@@ -124,13 +126,32 @@ static void f_line_init(void) {
     platform_line_set(PLATFORM_LINE_PUSH_PULL, false);
 }
 
-// Инициализация вывода uart
+// Инициализация вывода uart (UART0, UART1)
 static void f_uart_init(void) {
     // делитель, формат 8N1, очереди, включение модуля
-    uart_init(uart0, UART_BAUD);    // UART0
-    // true — петля LBE внутри UART0, выводы GP0 и GP1 модулю не отданы;
-    // false — петли нет, выводы отданы UART0
-    platform_uart_loop_set(false);  // функция не СДК
+    uart_init(uart0, UART_BAUD); // uart0 - ссылка на UART0 в кристале
+    // назначения конкретной аппаратной функции конкретному выводу (GPIO)
+    gpio_set_function(UART0_TX_PIN, GPIO_FUNC_UART);    
+    gpio_set_function(UART0_RX_PIN, GPIO_FUNC_UART); 
+    // атомарно установить биты в 0 в аппаратном регистре UARTCR
+    hw_clear_bits(&uart_get_hw(uart0)->cr, UART_UARTCR_LBE_BITS);
+
+    // делитель, формат 8N1, очереди, включение модуля
+    uart_init(uart1, UART_BAUD); // uart1 - ссылка на UART1 в кристале
+    // назначения конкретной аппаратной функции конкретному выводу (GPIO)
+    gpio_set_function(UART1_TX_PIN, GPIO_FUNC_UART);    
+    gpio_set_function(UART1_RX_PIN, GPIO_FUNC_UART); 
+    // атомарно установить биты в 0 в аппаратном регистре UARTCR
+    hw_clear_bits(&uart_get_hw(uart1)->cr, UART_UARTCR_LBE_BITS);
+
+    // TASK 3.3.2 // loopUART0 // // true — петля LBE внутри UART0, выводы GP0 и GP1 модулю не отданы;
+    // TASK 3.3.2 // loopUART0 // // false — петли нет, выводы отданы UART0
+    // TASK 3.3.2 // loopUART0 // platform_uart_loop_set(false);  // функция не СДК
+
+    // ТЕОРИЯ //
+    // UART_UARTCR_LBE_BITS - макрос из SDK для Raspberry Pi Pico, 
+    //  который представляет собой битовую маску для установки конкретного бита в регистре управления UART (UARTCR)
+    // uart_get_hw - получить доступ к реальному аппаратному экземпляру UART
 }
 
 
@@ -155,7 +176,7 @@ void platform_init(void)
     // Инициализация линии edge
     f_line_init();
 
-    // Инициализация вывода uart
+    // Инициализация вывода uart (UART0, UART1)
     f_uart_init();
 }
 
@@ -407,4 +428,36 @@ uint32_t platform_uart_errors(platform_uart_t uart) {
 //  TXFE становится единицей раньше, пока последний байт ещё идёт по линии
 /// TASK 3.3.2 /// uart-task /// END ///
 
+
+/// TASK 3.3.3 /// uart-task /// BEGIN ///
+// Устанавливает скорость передачи
+// возвращает скорость, которая получилась после округления делителя
+uint32_t platform_uart_baud_set(platform_uart_t uart, uint32_t baud) {
+    // Настроить скорость передачи данных (в бодах) по UART-порту
+    return uart_set_baudrate(uart_of(uart), baud);
+
+    /// ТЕОРИЯ п3.3.3 ///
+    //  uart_set_baudrate() записывает делитель и возвращает скорость, которая из него получилась. 
+    //  На 125 МГц делитель для 115 200 равен 67 + 52/64, и выходит 115 207 бит/с.
+}
+
+// Установить работу с битом четности
+void platform_uart_parity_set(platform_uart_t uart, platform_parity_t parity) {
+    // Встроенный тип - задаёт режим контроля чётности при передаче данных по UART
+    static const uart_parity_t parities[] = {   
+        UART_PARITY_NONE,   // чётность не используется (бит чётности добавляется как 0)
+        UART_PARITY_EVEN,   // используется чётная чётность
+        UART_PARITY_ODD,    // используется нечётная чётность
+    };                                          
+
+    // настраивает параметры формата данных для модуля UART
+    // порт UART, 8 данных, 1 стоп-бит, режим чётности // (данных может быть 5), (стоп-бит может быть 2)
+    uart_set_format(uart_of(uart), 8, 1, parities[parity]); 
+
+    /// ТЕОРИЯ п3.3.3 ///
+    //  uart_set_format() записывает формат в UARTLCR_H. 
+    //  Обе функции сами выключают модуль на 15 битов, пока меняют регистр. 
+    //  Символы, пришедшие в это время, пропадут, поэтому скорость меняют, когда линия молчит.
+}
+/// TASK 3.3.3 /// uart-task /// END ///
 

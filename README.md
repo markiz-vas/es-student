@@ -41,3 +41,4 @@
 2026-12-02 з3.2 Периферия памяти и времени (п3.2.7д Запись в 8 бит) (adc_free_running(bool bits8), if (bits8)  channel_config_set_transfer_data_size(&cfg, DMA_SIZE_8 );)
 2026-12-02 з3.3 Периферия ввода вывода (п3.3.1 Драйверы линии) (331_uart, edge-task/edge-task.h, edge-task.c)
 2026-12-03 з3.3 Периферия ввода вывода (п3.3.2 Петля и перемычка) (uart-task/uart-task.h, uart-task.c, loop, echo, cmd_loop, cmd_echo)
+2026-12-04 з3.3 Периферия ввода вывода (п3.3.3 Два модуля и допуск скорости) (uart_set_baudrate(), uart_set_format(), cmd_link, cmd_baud_shift, cmd_text, cmd_parity)

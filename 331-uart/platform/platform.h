@@ -107,3 +107,23 @@ size_t platform_uart_read(platform_uart_t uart, uint8_t *data, size_t size);
 // признаки ошибок приёма с прошлой очистки
 uint32_t platform_uart_errors(platform_uart_t uart);
 /// TASK 3.3.2 /// uart-task /// END ///
+
+
+/// TASK 3.3.2 /// uart-task /// BEGIN ///
+// Перечисляемый тип для смены скороскти и формата на работающем модуле
+typedef enum {
+    PLATFORM_PARITY_NONE,   // Нет 
+    PLATFORM_PARITY_EVEN,   // Четный
+    PLATFORM_PARITY_ODD,    // Нечетный
+} platform_parity_t;
+
+// Устанавливает скорость передачи
+// возвращает скорость, которая получилась после округления делителя
+uint32_t platform_uart_baud_set(platform_uart_t uart, uint32_t baud);
+
+// Установить работу с битом четности
+void platform_uart_parity_set(platform_uart_t uart, platform_parity_t parity);
+/// TASK 3.3.2 /// uart-task /// END ///
+
+
+
