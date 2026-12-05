@@ -710,7 +710,7 @@ static void print_block(const uint8_t *data, size_t size, uint32_t errors) {
     int memcmp_text = memcmp(data, text_line64, size);
 
     // Вывод строки (ответа)
-    printf("block: %s: ", rx_has_data ? "irq" : "poll");    // флага прерывания
+    printf("block %s: ", rx_has_data ? "irq" : "poll");     // флага прерывания
     printf("%u/%u ", (unsigned)size, BLOCK_SIZE);           // Количество принятых байт
     printf("%s, ", memcmp_text == 0 ? "match" : "mismatch");// Совпали ли начальные байты
     print_errors(errors);                                   // количество обшибок
