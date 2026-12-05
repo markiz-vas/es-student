@@ -109,7 +109,7 @@ uint32_t platform_uart_errors(platform_uart_t uart);
 /// TASK 3.3.2 /// uart-task /// END ///
 
 
-/// TASK 3.3.2 /// uart-task /// BEGIN ///
+/// TASK 3.3.3 /// uart-task /// BEGIN ///
 // Перечисляемый тип для смены скороскти и формата на работающем модуле
 typedef enum {
     PLATFORM_PARITY_NONE,   // Нет 
@@ -123,7 +123,11 @@ uint32_t platform_uart_baud_set(platform_uart_t uart, uint32_t baud);
 
 // Установить работу с битом четности
 void platform_uart_parity_set(platform_uart_t uart, platform_parity_t parity);
-/// TASK 3.3.2 /// uart-task /// END ///
+/// TASK 3.3.3 /// uart-task /// END ///
 
 
+/// TASK 3.3.4 /// uart-task /// BEGIN ///
+// прерывание приёма UART0: принятые байты забирает обработчик
+void platform_uart_rx_irq_set(bool on);
+/// TASK 3.3.4 /// uart-task /// END ///
 

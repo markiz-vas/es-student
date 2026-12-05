@@ -10,6 +10,8 @@
 #include "hardware/adc.h"
 // для интерфейса передачи данных (UART)
 #include "hardware/uart.h"
+// заголовочный файл для сигнала прерывания (Interrupt Request)
+#include "hardware/irq.h"
 
 // Pico W devices use a GPIO on the WIFI chip for the LED,
 // so when building for Pico W, CYW43_WL_GPIO_LED_PIN will be defined // pico_w //
@@ -126,6 +128,9 @@ static void f_line_init(void) {
     platform_line_set(PLATFORM_LINE_PUSH_PULL, false);
 }
 
+// Инициируем обработчик события (прерывание), если наступило переполнение очереди в UART
+static void f_uart_irq_init(void);
+
 // Инициализация вывода uart (UART0, UART1)
 static void f_uart_init(void) {
     // делитель, формат 8N1, очереди, включение модуля
@@ -143,6 +148,9 @@ static void f_uart_init(void) {
     gpio_set_function(UART1_RX_PIN, GPIO_FUNC_UART); 
     // атомарно установить биты в 0 в аппаратном регистре UARTCR
     hw_clear_bits(&uart_get_hw(uart1)->cr, UART_UARTCR_LBE_BITS);
+
+    // Инициируем обработчик события (прерывание), если наступило переполнение очереди в UART
+    f_uart_irq_init();
 
     // TASK 3.3.2 // loopUART0 // // true — петля LBE внутри UART0, выводы GP0 и GP1 модулю не отданы;
     // TASK 3.3.2 // loopUART0 // // false — петли нет, выводы отданы UART0
@@ -322,6 +330,17 @@ uint32_t platform_line_pin(void) {
 /// TASK 3.3.1 /// line-mode edge_task /// END ///
 
 
+/// TASK 3.3.4 /// uart-task /// BEGIN ///
+// принятое обработчиком прерывания: блок длиннее очереди приёма
+#define RX_BUFFER_SIZE 128
+
+// Буфер байт на 128 позиций
+static volatile uint8_t rx_buffer[RX_BUFFER_SIZE];
+// Счётчик пришедших байт на вход буфера
+static volatile uint32_t rx_count;
+/// TASK 3.3.4 /// uart-task /// END ///
+
+
 /// TASK 3.3.2 /// uart-task /// BEGIN ///
 // возвращает экземпляр аппаратного UART-контроллера // функция, которая переводит имя модуля UART в указатель SDK
 static uart_inst_t *uart_of(platform_uart_t uart) {
@@ -366,6 +385,9 @@ void platform_uart_clear(platform_uart_t uart) {
     // запись в UARTECR сбрасывает признаки ошибок
     uart_get_hw(u)->rsr = 0;
 
+    // для UART0 в конце rx_count = 0
+    if (uart == PLATFORM_UART0) rx_count = 0;
+
     // Очистка, передача и приём. Регистры UARTRSR и UARTECR — один адрес, в SDK это поле rsr. 
     //  Чтение даёт накопленные признаки ошибок, запись сбрасывает их
 }
@@ -396,6 +418,16 @@ size_t platform_uart_read(platform_uart_t uart, uint8_t *data, size_t size) {
     // возвращает экземпляр аппаратного UART-контроллера
     uart_inst_t *u = uart_of(uart);
     size_t n = 0;
+
+    // Проверка на наличие данных в буфере (буфер заполняется прерыванием)
+    // для UART0 сначала rx_count байтов из rx_buffer,
+    if (rx_count > 0 && uart == PLATFORM_UART0) {
+        while (n < rx_count && n < size) {
+            data[n] = rx_buffer[n]; // Копирование буфера
+            n++;                    // так будет лучше
+        }
+    }
+    // затем, как прежде, то, что осталось в очереди
 
     // uart_is_readable проверяет, есть ли в буфере приёма (RX FIFO) 
     //  UART-периферии микроконтроллера RP2040 какие-то данные
@@ -461,3 +493,47 @@ void platform_uart_parity_set(platform_uart_t uart, platform_parity_t parity) {
 }
 /// TASK 3.3.3 /// uart-task /// END ///
 
+
+/// TASK 3.3.4 /// uart-task /// BEGIN ///
+// обработчик UART0_IRQ: забирает из очереди приёма всё, что там есть
+static void on_uart0_rx(void) {
+    // uart_is_readable проверяет, есть ли в буфере приёма (RX FIFO) 
+    //  UART-периферии микроконтроллера RP2040 какие-то данные
+    while (uart_is_readable(uart0)) {
+        uint8_t byte = uart_get_hw(uart0)->dr & 0xff;
+        // Заполняем буфер
+        if (rx_count < RX_BUFFER_SIZE) {
+            rx_buffer[rx_count++] = byte;
+        }
+    }
+}
+
+// Инициируем обработчик события (прерывание), если наступило переполнение очереди в UART
+static void f_uart_irq_init(void) {
+    // устанавливает эксклюзивный обработчик прерываний для указанного номера прерывания (IRQ)
+    irq_set_exclusive_handler(UART0_IRQ, on_uart0_rx);
+    // используется для включения или отключения конкретного прерывания
+    irq_set_enabled(UART0_IRQ, true);
+
+    /// ТЕОРИЯ /// п3.3.4 ///
+    //  Прерывание UART у RP2040 одно на модуль, UART0_IRQ (т3.3.3). 
+    //  В конец platform_init() добавьте назначение обработчика и включение прерывания в контроллере.
+}
+
+// прерывание приёма UART0: принятые байты забирает обработчик
+void platform_uart_rx_irq_set(bool on) {
+    // Настройка прерывания
+    // прерывание по четырём байтам (32 бита) в очереди и по паузе на линии
+    uart_set_irqs_enabled(uart0, on, false);
+
+    // Аргументы:
+    // uart         — указатель на экземпляр UART (например, uart0 или uart1).
+    // rx_has_data  — если true, прерывание будет генерироваться при заполнении входного FIFO (Receive FIFO Buffer).
+    // tx_needs_data— если true, прерывание будет генерироваться при опустошении выходного FIFO (Transmit FIFO Buffer).
+
+    /// ТЕОРИЯ /// п.3.3.4 //
+    //  uart_set_irqs_enabled() разрешает два прерывания приёма. 
+    //  Первое срабатывает, когда в очереди набралось четыре байта. 
+    //  Второе срабатывает по паузе на линии в 32 бита и забирает последние байты, если их меньше четырёх 
+}
+/// TASK 3.3.4 /// uart-task /// END ///

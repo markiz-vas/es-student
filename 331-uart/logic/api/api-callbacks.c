@@ -8,8 +8,7 @@
 #include <stdlib.h>
 // для работы со строками, strcmp() и memset()
 #include <string.h>
-// Ради ULONG_MAX, LONG_MAX
-#include <limits.h>
+
 
 // ради типов SDK, [getchar_timeout_us], [PICO_ERROR_TIMEOUT], NULL, uint, _time_us_64()
 // #include "pico/stdlib.h"
@@ -624,6 +623,8 @@ static void cmd_baud_shift(const command_t *command) {
 
 // строка команды text: ровно 32 символа, столько же мест в очереди приёма
 static const char text_line[] = "0123456789ABCDEFGHIJKLMNOPQRSTUV";
+// строка команды text: ровно 64 символа, вдвое больше, чем в очереди приёма
+static const char text_line64[] = "0123456789ABCDEFGHIJKLMNOPQRSTUV0123456789ABCDEFGHIJKLMNOPQRSTUV";
 
 // Печать текста с учетом размера буфера (обратный вызов)
 static void print_text(const uint8_t *data, size_t size, uint32_t errors) {
@@ -689,6 +690,71 @@ static void cmd_parity(const command_t *command) {
     }
 }
 
+
+// Переменная с типом аргумента прерывания [irq|poll]
+static volatile bool rx_has_data;
+
+// Печать двойного буфера (обратный вызов)
+static void print_block(const uint8_t *data, size_t size, uint32_t errors) {
+    // print_block(): прерывание приёма запретить;
+    // match — байты есть и совпадают с первыми байтами блока (memcmp);
+    // block <irq|poll>: <принято>/64 <match|mismatch>, <признаки>
+
+    // блок команды block — 64 байта, вдвое длиннее очереди приёма
+    #define BLOCK_SIZE 64
+
+    // запретить прерывание
+    platform_uart_rx_irq_set(false);
+
+    // Проверка на совпадение строк
+    int memcmp_text = memcmp(data, text_line64, size);
+
+    // Вывод строки (ответа)
+    printf("block: %s: ", rx_has_data ? "irq" : "poll");    // флага прерывания
+    printf("%u/%u ", (unsigned)size, BLOCK_SIZE);           // Количество принятых байт
+    printf("%s, ", memcmp_text == 0 ? "match" : "mismatch");// Совпали ли начальные байты
+    print_errors(errors);                                   // количество обшибок
+}
+
+
+
+// Передать 64 байта. от UART1 до UART0. irq - включает обработку переполнения буфера, poll - потеря байт при переполнении
+static void cmd_block(const command_t *command) {
+    // cmd_block(): аргумент irq или poll, иначе error: usage block irq|poll
+    // заполнить блок номерами, прерывание приёма по аргументу,
+    // обмен UART1 → UART0 с функцией print_block;
+    // задача не приняла обмен — запретить прерывание, error: uart is busy
+
+    // Аргумент <internal|pins> обязателен
+    if (command->argc != 2) {
+        printf("error: usage block irq|poll\n"); //ошибка
+        return; //ранний выход с ошибкой
+    }
+
+    // предел очереди приема UART
+    #define UART_MAX_TXT 32
+    // блок команды block — 64 байта, вдвое длиннее очереди приёма
+    #define BLOCK_SIZE 64
+
+    // Проверка второго параметра на допустимыез значения [irq|poll]
+    if (strcmp(command->argv[0], "irq") == 0 || strcmp(command->argv[0], "poll") == 0) {
+        // Флаг события (прерывание будет генерироваться при заполнении входного FIFO (Receive FIFO Buffer))
+        rx_has_data = strcmp(command->argv[0], "irq") == 0;
+        // вкл/откл прерывание по заполнению очереди
+        platform_uart_rx_irq_set(rx_has_data);
+        // Запущена ли задача?
+        // Приводим входящий текст к битам (const uint8_t *) и передаем его в функцию uart_task_start
+        bool started = uart_task_start(PLATFORM_UART1, PLATFORM_UART0, (const uint8_t *)text_line64, strlen(text_line64), print_block);
+        if (!started) {
+            // задача не приняла обмен — запретить прерывание
+            platform_uart_rx_irq_set(false);
+            printf("error: uart is busy\n"); //ошибка
+        }
+    } else {
+        printf("error: usage block irq|poll\n"); //ошибка
+    }
+}
+
 /// UART-TASK /// END ///
 
 
@@ -714,6 +780,7 @@ const api_command_t api_commands[] = {
     { "baud_shift"      , "shift UART1 baud rate: baud_shift <percent>"     , cmd_baud_shift        },  // Сдвиг скорости передачи данных UART1 в бодах, параметр задаётся в процентах. Ограничение: [-50%..+50%]
     { "text"            , "32 characters from UART1 to UART0"               , cmd_text              },  // Передать 32 символа из UART1 в UART0 с заданными параметрами (тест передачи text_line)
     { "parity"          , "parity of UART0 and UART1: parity <rx> <tx>"     , cmd_parity            },  // Настройка четности, два аргумента: <rx>-UART0 <tx>-UART1 (none|even|odd)
+    { "block"           , "64 bytes from UART1 to UART0: block irq|poll"    , cmd_block             },  // Передать 64 байта. от UART1 до UART0. irq - включает обработку переполнения буфера, poll - потеря байт при переполнении
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)

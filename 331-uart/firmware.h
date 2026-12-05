@@ -3,12 +3,12 @@
 
 // Название модуля и его версия
 #define FIRMWARE_NAME "es-uart"
-#define FIRMWARE_VERSION "3.3.3"
+#define FIRMWARE_VERSION "3.3.4"
 
 // Информация о проекте
 #define FIRMWARE_PROJECT "331-uart"
 #define FIRMWARE_REPO "https://github.com/markiz-vas/es-student"
-#define TASK_INFO "п3.3.3 Два модуля и допуск скорости"
+#define TASK_INFO "п3.3.4 Приём блока"
 
 // тип со сведениями о проекте: Имя, сайт, задание, время и др.
 typedef struct
