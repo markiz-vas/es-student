@@ -593,7 +593,7 @@ static void adc_free_running(bool bits8) {
     adc_fifo_setup(true, true, 1, false, bits8);
     // Время запроса блока DMA (прямого доступа к памяти) [настройка тактовой частоты]
     // adc_set_clkdiv(48000000.0f / 44100 - 1);
-    // adc_set_clkdiv(ADC_CLOCK_HZ / PLATFORM_SAMPLE_RATE_HZ - 1); 
+    adc_set_clkdiv(ADC_CLOCK_HZ / PLATFORM_SAMPLE_RATE_HZ - 1); 
 
     // Больше код захвата ничего не знает о том, что меряет.
     adc_set_clkdiv(0); // настраивает делитель тактовой частоты (старт следующего по завершению предыдущего, ожидания нет)
