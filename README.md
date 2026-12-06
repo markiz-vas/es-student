@@ -46,3 +46,4 @@
 2026-12-06 з3.3 Периферия ввода вывода (п3.3.5 Осциллограмма линии UART) (block-task 3.2.3, platform_block_start, adc_set_clkdiv(0); PLATFORM_SAMPLE_RATE_HZ 500000)
 2026-12-06 з3.3 Периферия ввода вывода (п3.3.5 Осциллограмма линии UART) (print_scope_rx, print_scope, cmd_scope, scope-3-3-5.png)
 2026-12-06 з4.1 Внешняя периферия микроконтроллера (п4.1.1 Ведущий I²C) (411-i2c-spi, CMakeLists.txt, platform_i2c_write, i2c_read_timeout_us)
+2026-12-06 з4.1 Внешняя периферия микроконтроллера (п4.1.1 Ведущий I²C) (hex_digit, read_byte, read_address, cmd_i2c_read_reg, cmd_i2c_write_reg)

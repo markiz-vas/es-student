@@ -67,11 +67,99 @@ static void cmd_info(const command_t *command) {
     printf("TASK: %s\n"   , TASK_INFO        );
 }
 
+/// TASK 4.1.1 /// i2c /// BEGIN ///
+// Перевод символа из 16-ричного числа в 10-е 
+static int hex_digit(char c) {
+    // Переводим символ из 16-ричного числа (char) в 10-е (int)
+    if (c >= '0' && c <= '9') return c - '0';       // Проверка и перевод
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;  // Проверка и перевод
+    return -1;  // Символ не является 16-ричное число
+}
+
+// Разбор строки (text) и перевод из 16-ричного числа формата "0xFF" в 10-е [0..255]
+static bool read_byte(const char *text, uint8_t *byte) {
+    // Проверка на корректность ссылок
+    if (text == NULL) return false; // ошибка
+    if (byte == NULL) return false; // ошибка
+
+    // Проверка формата строки
+    if (strlen(text) != 4 || text[0] != '0' || text[1] != 'x') {
+        return false; // ошибка
+    }
+
+    // Перевод 3 и 4 символов строки text в десятиричное число
+    int high = hex_digit(text[2]);
+    int low  = hex_digit(text[3]);
+    // Проверка на корректность перевода
+    if (high < 0 || low < 0) return false; // ошибка
+
+    // Собираем десятиричное число [0..255]
+    *byte = (uint8_t)(high * 16 + low);
+    return true; // успех
+}
+
+// Переводим поданных текс (text) адреса в 10-е число [0..255], которое записываем в address
+static bool read_address(const char *text, uint8_t *address) {
+    // Проверка на корректность ссылок
+    if (text    == NULL) return false; // ошибка
+    if (address == NULL) return false; // ошибка
+
+    // Адреса от 0x08 до 0x77 доступны для обычных устройств. 
+    // Остальные значения зарезервированы
+    return read_byte(text, address) && *address >= 0x08 && *address <= 0x77;
+}
+
+// Читаем регистр протокола i2c // Обработчик чтения
+static void cmd_i2c_read_reg(const command_t *command) {
+    // Значения адреса
+    uint8_t address, reg;
+    // Параметр <address> <register> обязательны
+    if (command->argc != 3 || !read_address(command->argv[0], &address) || !read_byte(command->argv[1], &reg)) {
+        puts("error: usage i2c_read_reg <address> <register>");
+        return; // ошибка
+    }
+
+    // значения данных
+    uint8_t value;
+    // Считываем данные из i2c
+    if (!platform_i2c_read(address, reg, &value)) {
+        puts("error: i2c transfer");
+        return; // ошибка
+    }
+
+    // Печать успех
+    printf("i2c: addr 0x%02X reg 0x%02X value 0x%02X\n", address, reg, value);
+}
+
+// Записываем в регистр протокола i2c // Обработчик записи
+static void cmd_i2c_write_reg(const command_t *command) {
+    // Значения
+    uint8_t address, reg, value;
+    // Параметр <address> <register> <value> обязательны
+    if (command->argc != 3 || !read_address(command->argv[0], &address) ||
+        !read_byte(command->argv[1], &reg) || !read_byte(command->argv[2], &value)) {
+        puts("error: usage i2c_write_reg <address> <register> <value>");
+        return; // ошибка
+    }
+
+    // Передаем данные по i2c
+    if (!platform_i2c_write(address, reg, value)) {
+        puts("error: i2c transfer");
+        return; // ошибка
+    }
+
+    // Печать успех
+    printf("i2c: addr 0x%02X reg 0x%02X sent 0x%02X\n", address, reg, value);
+}
+/// TASK 4.1.1 /// i2c /// END ///
+
 
 // Массив команд для декодирования COM-порта
 const api_command_t api_commands[] = {
     // "имя команды"    , "описание команды (латиница!)"            , функция-обратный вызов},  // Описание команды (кирилица!)
     {"info"             , "device passport [device, firmware, all]" , cmd_info              },  // Паспорт устройства (2-й аргумент - паспорт проекта)
+    {"i2c_write_reg"    , "<address> <register> <value>"            , cmd_i2c_write_reg     },  // Записываем в регистр протокола i2c // Обработчик записи
+    {"i2c_read_reg"     , "<address> <register>"                    , cmd_i2c_read_reg      },  // Читаем регистр протокола i2c // Обработчик чтения
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)
