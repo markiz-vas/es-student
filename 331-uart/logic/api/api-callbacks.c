@@ -33,6 +33,8 @@
 #include "edge-task/edge-task.h"
 // заголовочный файл задача обмена по UART.
 #include "uart-task/uart-task.h"
+// заголовочный файл задача захвата блока: запускает захват блока отсчётов через DMA
+#include "block-task/block-task.h"
 
 
 // Число без знака из десятичной записи. false — в записи не только цифры
@@ -437,7 +439,7 @@ static void cmd_edge(const command_t *command) {
 /// EDGE-TASK /// END ///
 
 
-/// UART-TASK /// END ///
+/// TASK 3.3.2 /// TASK 3.3.3 /// TASK 3.3.4 /// UART-TASK /// END ///
 // Печать буфер данных
 void print_bytes(const uint8_t *data, size_t size, char *prefix) {
     // print_bytes(): байты подряд, непечатные (isprint() == 0) — точкой
@@ -504,7 +506,7 @@ static void cmd_loop(const command_t *command) {
 static void print_echo(const uint8_t *data, size_t size, uint32_t errors) {
     // print_echo(): rx: <принятое> <признаки>, например rx: ping err: none
     print_bytes(data, size, "rx: ");    // буфер и размер + prefix
-    print_errors(errors);               // количество обшибок
+    print_errors(errors);               // количество обшибок + "\n"
 }
 
 // Запуск задачи через петлю, что ввели, то и вернуло в консоль
@@ -539,14 +541,14 @@ static void cmd_echo(const command_t *command) {
 static void print_link_back(const uint8_t *data, size_t size, uint32_t errors) {
     // print_link_back(): 1->0: <принятое> <признаки>
     print_bytes(data, size, "1->0: ");  // буфер и размер + prefix
-    print_errors(errors);               // количество обшибок
+    print_errors(errors);               // количество обшибок + "\n"
 }
 
 // Печать принятого на входе UART1 и вызов отправки данных назад в UART0 (обратный вызов)
 static void print_link_forth(const uint8_t *data, size_t size, uint32_t errors) {
     // print_link_forth(): 0->1: <принятое> <признаки>, затем обмен UART1 → UART0 с принятыми байтами и функцией print_link_back
     print_bytes(data, size, "0->1: ");  // буфер и размер + prefix
-    print_errors(errors);               // количество обшибок
+    print_errors(errors);               // количество обшибок + "\n"
 
     // Приводим входящий текст к битам (const uint8_t *) и передаем его в функцию uart_task_start
     bool started = uart_task_start(PLATFORM_UART1, PLATFORM_UART0, data, size, print_link_back);
@@ -631,7 +633,7 @@ static void print_text(const uint8_t *data, size_t size, uint32_t errors) {
     // print_text(): text: <число байтов> chars <принятое> <признаки>
     printf("text: %u", (unsigned)size); // печать длину байт (без перевода на следующую строку)
     print_bytes(data, size, " chars "); // буфер и размер + prefix
-    print_errors(errors);               // количество обшибок
+    print_errors(errors);               // количество обшибок + "\n"
 }
 
 // Передать 32 символа из UART1 в UART0 с заданными параметрами (тест передачи text_line)
@@ -713,7 +715,7 @@ static void print_block(const uint8_t *data, size_t size, uint32_t errors) {
     printf("block %s: ", rx_has_data ? "irq" : "poll");     // флага прерывания
     printf("%u/%u ", (unsigned)size, BLOCK_SIZE);           // Количество принятых байт
     printf("%s, ", memcmp_text == 0 ? "match" : "mismatch");// Совпали ли начальные байты
-    print_errors(errors);                                   // количество обшибок
+    print_errors(errors);                                   // количество обшибок + "\n"
 }
 
 
@@ -754,10 +756,228 @@ static void cmd_block(const command_t *command) {
         printf("error: usage block irq|poll\n"); //ошибка
     }
 }
+/// TASK 3.3.2 /// TASK 3.3.3 /// TASK 3.3.4 /// UART-TASK /// END ///
 
-/// UART-TASK /// END ///
+
+/// TASK 3.3.5 /// SCOPE-UART /// TASK 3.2.3 /// BLOCK-TASK /// BEGIN ///
+// осциллограмма команды scope: блок АЦП на 8,2 мс и текст, который помещается в него на самой медленной скорости
+// SCOPE_SAMPLES  - размер буфера 4096 байт
+// SCOPE_BAUD_MIN - минимальная скорость 9600 бод (бит/сек)
+// SCOPE_TEXT_MAX - размер текста (4 символа, 4 байта)
+#define SCOPE_SAMPLES PLATFORM_BLOCK_MAX
+#define SCOPE_BAUD_MIN 9600
+#define SCOPE_TEXT_MAX 4
+// скорость в бодах
+#define UART_BAUD 115200
+
+// предел очереди приема UART
+#define UART_MAX_TXT 32
+// Значения задачи uart-task (Принятого на вход UART)
+static uint8_t  uart_data[UART_MAX_TXT];    // буфер для UART
+static size_t   uart_size;                  // количество байт в буфере UART
+static uint32_t uart_errors;                // ошибки передачи по UART
+uint32_t uart0_baud, uart1_baud;            // Скорости работы UART0, UART1
+
+// Сохранить принятые значения в буфер и переменные ошибок
+static void print_scope_rx(const uint8_t *data, size_t size, uint32_t errors) {
+    // print_scope_rx(): запомнить принятое UART1 и признаки ошибок
+
+    // Защита от слишком большого буфера
+    if (size > UART_MAX_TXT) return;
+
+    // Защита от NULL
+    if (data) {
+        // запомнить принятое UART1 и признаки ошибок
+        uart_size   = size;
+        uart_errors = errors;
+        // Сохранение переданных байт
+        for (uint32_t i = 0; i < uart_size; i++) {
+            uart_data[i] = data[i]; // перенос каждого байта
+        }
+    }//data
+}
+
+// Печать задачи заполнения буфера (печать информации о буфере) (обратный вызов функции)
+static void print_scope(const uint16_t *samples, uint32_t count, uint32_t time_us) {
+    // print_scope(): вернуть обоим модулям 115 200 бит/с;
+    // scope: <отсчётов> samples, <частота> Hz, <скорость> baud, uart1 <принятое> <признаки>
+    // затем отсчёты по 16 в строке через пробел, последней строкой scope: end
+
+    // вернуть обоим модулям 115 200 бит/с;
+    platform_uart_baud_set(PLATFORM_UART0, UART_BAUD);
+    platform_uart_baud_set(PLATFORM_UART1, UART_BAUD);
+
+    // расчёт частоты count / time_us
+    uint64_t scope_rate = (uint64_t)count * 1000000 / time_us;
+
+    // scope: <отсчётов> samples, <частота> Hz, <скорость> baud, uart1 <принятое> <признаки>
+    printf("scope: %u samples, %u Hz, %u baud, ", // печать без перевода на следующую строку
+            (unsigned)count, (unsigned)scope_rate, (unsigned)uart0_baud); 
+    // Печать сохраненных функцией print_scope_rx <принятое> <признаки>
+    print_bytes(uart_data, uart_size, "uart1 ");  // буфер и размер + prefix
+    print_errors(uart_errors);                    // количество обшибок + "\n"
+
+    // затем отсчёты по 16 в строке через пробел (первая от 0 до 15)
+    uint32_t start  = 0;
+    uint32_t finish = (count > 15) ? 15 : count-1;
+    // цикл по количеству отсчётов
+    while (start < count) {
+        // Вывод 16 кодов в одной строке
+        for (uint32_t i = start; i <= finish; i++) {
+            printf("%u", (unsigned)samples[i]);
+            (i == finish) ? printf("\n") : printf(" ");
+        }
+        // Переход к следующим 16 кодам
+        start  += 16;
+        finish += 16;
+        // Проверка финиша на максимум
+        if (finish > count-1) finish = count-1;
+    }// while
+
+    // последней строкой scope: end
+    printf("scope: end\n");
+}
 
 
+// Команда запускает захват значений АЦП при передаче от UART0 до UART1. Два аргумента, скорость 9600..115200 и текст до четырёх символов
+static void cmd_scope(const command_t *command) {
+    // cmd_scope(): два аргумента, скорость 9600..115200 и текст до четырёх символов,
+    // иначе error: usage scope <baud> <text>
+    // скорость обоим модулям, захват с функцией print_scope;
+    // захват не начат — вернуть 115 200 бит/с, error: adc busy;
+    // передача UART0 → UART1 с функцией print_scope_rx
+
+    // Идёт предыдущий таймер
+    if (platform_adc_busy()) {          // АЦП занят
+        printf("error: adc busy\n");    // Печать ошибки
+        return;                         // Ранний выход
+    }
+
+    // Аргументы <baud> <text> обязательны
+    if (command->argc != 3) {
+        printf("error: usage scope <baud> <text>\n"); //ошибка
+        return; //ранний выход с ошибкой
+    }
+
+    // Проверка второго аргумента на корректность (до 4 символов)
+    if (strlen(command->argv[1]) > SCOPE_TEXT_MAX) {
+        printf("error: usage scope <baud> <text>\n"); //ошибка
+        return; //ранний выход с ошибкой
+    }
+
+    // Скорость
+    uint32_t baud;         // Сюда возвращается число 0
+    // Проверка на число и перевод строки в число
+    bool isNumber = parse_u32(command->argv[0], &baud);
+
+    // Это число? или введена только команда calc_pi (argc = 1)
+    if (isNumber) {
+        // скорость 9600..115200
+        if (baud < SCOPE_BAUD_MIN || baud > UART_BAUD) {
+            printf("error: usage scope <baud> <text>\n"); //ошибка
+            return; //ранний выход с ошибкой
+        }
+
+        // Установка скорости обоим модулям UART (возвращает скорость, которая получилась после округления делителя)
+        uart0_baud = platform_uart_baud_set(PLATFORM_UART0, baud);
+        uart1_baud = platform_uart_baud_set(PLATFORM_UART1, baud);
+
+        // захват с функцией print_scope, ответ придёт, когда блок будет готов
+        if (!block_task_start(SCOPE_SAMPLES, print_scope)) {  // обратный вызов функции
+            // захват не начат — вернуть 115 200 бит/с
+            platform_uart_baud_set(PLATFORM_UART0, UART_BAUD);
+            platform_uart_baud_set(PLATFORM_UART1, UART_BAUD);
+            printf("error: adc busy\n"); //ошибка
+            return; //ранний выход с ошибкой
+        }    
+
+        // передача UART0 → UART1 с функцией print_scope_rx 
+        bool started = uart_task_start(PLATFORM_UART0, PLATFORM_UART1, (const uint8_t *)command->argv[1], strlen(command->argv[1]), print_scope_rx);
+        if (!started) {
+            // захват не начат — вернуть 115 200 бит/с
+            platform_uart_baud_set(PLATFORM_UART0, UART_BAUD);
+            platform_uart_baud_set(PLATFORM_UART1, UART_BAUD);
+            printf("error: uart is busy\n"); //ошибка
+            return; //ранний выход с ошибкой
+        }
+    } else {
+        // Второй аргумент должен быть числом (число больше нуля)
+        printf("error: usage scope <baud> <text>\n"); //ошибка
+    }
+}
+/// TASK 3.3.5 /// SCOPE-UART /// TASK 3.2.3 /// BLOCK-TASK /// END ///
+
+/*
+/// BLOCK-TASK /// START ///
+// Печать задачи заполнения буфера (печать информации о буфере) (обратный вызов функции)
+static void print_dma_cap(const uint16_t *samples, uint32_t count, uint32_t time_us) {
+    // расчёт времени — count * 1000000 / PLATFORM_SAMPLE_RATE_HZ, в uint64_t;
+    uint64_t expected_us = (uint64_t)count * 1000000 / PLATFORM_SAMPLE_RATE_HZ;
+
+    // наименьший, наибольший код блока;
+    uint16_t min_val = samples[0];
+    uint16_t max_val = samples[0];
+    for (uint32_t i = 1; i < count; i++) {
+        if (samples[i] < min_val) min_val = samples[i];
+        if (samples[i] > max_val) max_val = samples[i];
+    }
+    // средний код блока
+    float mean_val = (float)(max_val + min_val) / 2.0f;
+
+    // строка dma_cap: <N> samples in <мкс> us, expected <мкс> us, min <код> max <код> mean <код, 1 знак>
+    printf("dma_cap: %u samples in %u us, expected %u us, min %u max %u mean %.1f\n",
+           (unsigned)count,   (unsigned)time_us, (unsigned)expected_us,
+           (unsigned)min_val, (unsigned)max_val, mean_val);
+}
+
+// Команда запускает захват с размером буфера <N> и сразу возвращает управление, ответ печатает функция, которую задача вызовет с готовым блоком.
+static void cmd_dma_cap(const command_t *command) {
+    // cmd_dma_cap(): аргумент не один или не число — error: usage dma_cap <N>
+    // N = 0 или больше PLATFORM_BLOCK_MAX — error: N must be 1..8192
+    // идёт телеметрия или задача не приняла захват — error: adc busy
+    // иначе захват с функцией print_dma_cap, ответ придёт, когда блок будет готов
+
+    // Идёт предыдущий таймер
+    if (platform_adc_busy()) {          // АЦП занят
+        printf("error: adc busy\n");    // Печать ошибки
+        return;                         // Ранний выход
+    }
+    // Идёт телеметрия
+    if (telemetry_task_get_state() == TELEMETRY_STATE_RUN) {
+        printf("error: adc busy\n");    // Печать ошибки
+        return;                         // Ранний выход
+    }
+
+    // Аргументы <N> обязательны
+    if (command->argc != 2) {
+        printf("error: usage dma_cap <N>\n"); //ошибка
+        return; //ранний выход с ошибкой
+    }
+
+    // Период и кол-во отсчётов
+    uint32_t count;         // Сюда возвращается число 0
+    // Проверка на число и перевод строки в число
+    bool isNumber = parse_u32(command->argv[0], &count);
+
+    // Это число? или введена только команда calc_pi (argc = 1)
+    if (isNumber) {
+        // N = 0, N > PLATFORM_BLOCK_MAX
+        if (count == 0 || count > PLATFORM_BLOCK_MAX) {
+            printf("error: N must be 1..8192\n"); //ошибка
+            return; //ранний выход с ошибкой
+        }
+
+        // иначе захват с функцией print_dma_cap, ответ придёт, когда блок будет готов
+        if (!block_task_start(count, print_dma_cap)) {  // обратный вызов функции
+            printf("error: adc busy\n"); //ошибка
+        }    
+    } else {
+        // Второй аргумент должен быть числом (число больше нуля)
+        printf("error: usage dma_cap <N>\n"); //ошибка
+    }
+}
+/// BLOCK-TASK /// END ///
+*/
 
 // Массив команд для декодирования COM-порта
 const api_command_t api_commands[] = {
@@ -781,6 +1001,7 @@ const api_command_t api_commands[] = {
     { "text"            , "32 characters from UART1 to UART0"               , cmd_text              },  // Передать 32 символа из UART1 в UART0 с заданными параметрами (тест передачи text_line)
     { "parity"          , "parity of UART0 and UART1: parity <rx> <tx>"     , cmd_parity            },  // Настройка четности, два аргумента: <rx>-UART0 <tx>-UART1 (none|even|odd)
     { "block"           , "64 bytes from UART1 to UART0: block irq|poll"    , cmd_block             },  // Передать 64 байта. от UART1 до UART0. irq - включает обработку переполнения буфера, poll - потеря байт при переполнении
+    { "scope"           , "UART0 line on ADC: scope <baud> <text>"          , cmd_scope             },  // Команда запускает захват значений АЦП при передаче от UART0 до UART1. Два аргумента, скорость 9600..115200 и текст до четырёх символов
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)

@@ -621,7 +621,7 @@ static void cmd_cap_dump(const command_t *command) {
 /// REPEATING_TIMER CAPTURE /// END ///
 
 
-/// BLOCK-TASK /// START ///
+/// TASK 3.2.3 /// BLOCK-TASK /// START ///
 // Печать задачи заполнения буфера (печать информации о буфере) (обратный вызов функции)
 static void print_dma_cap(const uint16_t *samples, uint32_t count, uint32_t time_us) {
     // расчёт времени — count * 1000000 / PLATFORM_SAMPLE_RATE_HZ, в uint64_t;
@@ -689,7 +689,7 @@ static void cmd_dma_cap(const command_t *command) {
         printf("error: usage dma_cap <N>\n"); //ошибка
     }
 }
-/// BLOCK-TASK /// END ///
+/// TASK 3.2.3 /// BLOCK-TASK /// END ///
 
 /// STREAM-TASK /// START ///
 // период индикатора записи во время потока

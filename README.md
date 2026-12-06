@@ -44,4 +44,4 @@
 2026-12-04 з3.3 Периферия ввода вывода (п3.3.3 Два модуля и допуск скорости) (uart_set_baudrate(), uart_set_format(), cmd_link, cmd_baud_shift, cmd_text, cmd_parity)
 2026-12-04 з3.3 Периферия ввода вывода (п3.3.4 Приём блока 64 байта) (uart_set_irqs_enabled, platform_uart_rx_irq_set, cmd_block)
 2026-12-06 з3.3 Периферия ввода вывода (п3.3.5 Осциллограмма линии UART) (block-task 3.2.3, platform_block_start, adc_set_clkdiv(0); PLATFORM_SAMPLE_RATE_HZ 500000)
-2026-12-06 з3.3 Периферия ввода вывода (п3.3.5 Осциллограмма линии UART) ()
+2026-12-06 з3.3 Периферия ввода вывода (п3.3.5 Осциллограмма линии UART) (print_scope_rx, print_scope, cmd_scope, scope-3-3-5.png)
