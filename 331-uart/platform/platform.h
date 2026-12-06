@@ -131,3 +131,38 @@ void platform_uart_parity_set(platform_uart_t uart, platform_parity_t parity);
 void platform_uart_rx_irq_set(bool on);
 /// TASK 3.3.4 /// uart-task /// END ///
 
+
+
+/// TASK 3.2.2 /// START ///
+// занят ли АЦП захватом
+bool platform_adc_busy(void);
+/// TASK 3.2.2 /// END ///
+
+/// TASK 3.2.3 /// BLOCK-TASK /// START /// TASK 3.3.5 ///
+/// Теоирия п3.3.5 ///
+//  АЦП RP2040 тратит на отсчёт 96 тактов clk_adc, 
+//  при 48 МГц это 2 мкс и 500 000 отсчётов в секунду (т3.1.3). 
+//  Бит на 115 200 бит/с длится 8,7 мкс, 
+//  и на него придётся 500000/115200 ~ 4.3 отсчёта. 
+//  На 9600 бит/с отсчётов на бит будет 52 отсчёта.
+
+// частота отсчётов АЦП в блоке: предел модуля, 96 тактов clk_adc на отсчёт
+#define PLATFORM_SAMPLE_RATE_HZ 500000
+// размер буфера (block_samples)
+// 8,2 мс линии: символ на 9600 бит/с длится 1 мс
+#define PLATFORM_BLOCK_MAX 4096
+
+// блок count отсчётов GP26 через DMA, о конце сообщает прерывание DMA;
+// false — АЦП занят или count больше PLATFORM_BLOCK_MAX
+bool platform_block_start(uint32_t count);
+
+// Проверка готовности блока (захват запускали, и набраны все отсчёты)
+bool platform_block_done(void);
+// Ссылка на блок с результатами
+const uint16_t *platform_block_samples(void);
+
+// время захвата блока, от запуска АЦП до последнего отсчёта
+uint32_t platform_block_time_us(void);
+/// TASK 3.2.3 /// BLOCK-TASK /// END /// TASK 3.3.5 ///
+
+

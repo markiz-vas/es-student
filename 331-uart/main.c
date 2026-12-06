@@ -14,6 +14,8 @@
 #include "edge-task/edge-task.h"
 // заголовочный файл задача обмена по UART.
 #include "uart-task/uart-task.h"
+// заголовочный файл задача захвата блока: запускает захват блока отсчётов через DMA
+#include "block-task/block-task.h"
 // заголовочный файл для лога ошибок #include "logging\log.h"
 #include "logging/log.h"
 // заголовочный файл лога информации о приборе // заголовочный файл паспорта прошивки
@@ -94,14 +96,15 @@
 
 // Перечисляемый тип с секундомеров. 0 - суперцикл, [1 - STOPWATCH_QTY+1] - остальные
 enum stopwatch_t {
-    STOPWATCH_GLOBAL  = 0,  // global 
-    STOPWATCH_LOOP    = 1,  // loop
-    STOPWATCH_COMMAND = 2,  // command
-    STOPWATCH_LED     = 3,  // led
-    STOPWATCH_BUTTON  = 4,  // button
-    STOPWATCH_PI      = 5,  // pi
-    STOPWATCH_EDGE    = 6,  // edge
-    STOPWATCH_UART    = 7,  // uart
+    STOPWATCH_GLOBAL    = 0,  // global 
+    STOPWATCH_LOOP      = 1,  // loop
+    STOPWATCH_COMMAND   = 2,  // command
+    STOPWATCH_LED       = 3,  // led
+    STOPWATCH_BUTTON    = 4,  // button
+    STOPWATCH_PI        = 5,  // pi
+    STOPWATCH_EDGE      = 6,  // edge
+    STOPWATCH_UART      = 7,  // uart
+    STOPWATCH_BLOCK_TASK= 8,  // block_task
 };
 
 
@@ -147,13 +150,14 @@ int main()
     
     // profiling //
     // Создаём Секундомер по количеству STOPWATCH_QTY [1 - STOPWATCH_QTY+1]
-    profiling_stopwatch_init(STOPWATCH_LOOP   , "loop"      ); 
-    profiling_stopwatch_init(STOPWATCH_COMMAND, "command"   ); 
-    profiling_stopwatch_init(STOPWATCH_LED    , "led"       ); 
-    profiling_stopwatch_init(STOPWATCH_BUTTON , "button"    ); 
-    profiling_stopwatch_init(STOPWATCH_PI     , "pi"        ); 
-    profiling_stopwatch_init(STOPWATCH_EDGE   , "edge"      ); 
-    profiling_stopwatch_init(STOPWATCH_UART   , "uart"      ); 
+    profiling_stopwatch_init(STOPWATCH_LOOP         , "loop"        ); 
+    profiling_stopwatch_init(STOPWATCH_COMMAND      , "command"     ); 
+    profiling_stopwatch_init(STOPWATCH_LED          , "led"         ); 
+    profiling_stopwatch_init(STOPWATCH_BUTTON       , "button"      ); 
+    profiling_stopwatch_init(STOPWATCH_PI           , "pi"          ); 
+    profiling_stopwatch_init(STOPWATCH_EDGE         , "edge"        ); 
+    profiling_stopwatch_init(STOPWATCH_UART         , "uart"        ); 
+    profiling_stopwatch_init(STOPWATCH_BLOCK_TASK   , "block_task"  );
 
     // text-protocol //
     // Инициализация протокола через usb
@@ -203,6 +207,12 @@ int main()
         profiling_start(STOPWATCH_EDGE);
         uart_task_handle();
         profiling_stop (STOPWATCH_EDGE);
+
+        // block-task //
+        // Отработка задачи сохранение результатов буфера
+        profiling_start(STOPWATCH_BLOCK_TASK);
+        block_task_handle();
+        profiling_stop(STOPWATCH_BLOCK_TASK);
 
 
         // ТЕОРИЯ //

@@ -10,6 +10,8 @@
 #include "hardware/adc.h"
 // для интерфейса передачи данных (UART)
 #include "hardware/uart.h"
+// заголовочный файл для прямого доступа к памяти (DMA)
+#include "hardware/dma.h"
 // заголовочный файл для сигнала прерывания (Interrupt Request)
 #include "hardware/irq.h"
 
@@ -162,6 +164,11 @@ static void f_uart_init(void) {
     // uart_get_hw - получить доступ к реальному аппаратному экземпляру UART
 }
 
+/// Теория // Канал и его прерывание заводятся один раз, в конце platform_init(). 
+// Поэтому on_block_done() должна быть описана в файле выше platform_init(), иначе компилятор её не найдёт.
+// Инициализация блока обработчика прериывания DMA_IRQ_1
+static void f_on_block_done_init(void);
+
 
 
 // запускает стандартный ввод-вывод и настраивает выводы
@@ -186,6 +193,9 @@ void platform_init(void)
 
     // Инициализация вывода uart (UART0, UART1)
     f_uart_init();
+
+    // Инициализация блока обработчика прериывания DMA_IRQ_1
+    f_on_block_done_init();
 }
 
 // включить светодиод
@@ -537,3 +547,153 @@ void platform_uart_rx_irq_set(bool on) {
     //  Второе срабатывает по паузе на линии в 32 бита и забирает последние байты, если их меньше четырёх 
 }
 /// TASK 3.3.4 /// uart-task /// END ///
+
+
+
+
+/// TASK 3.2.2 /// capture_timer /// START ///
+// кто сейчас работает с АЦП; меняют и функции, и обработчики прерываний
+typedef enum {
+    ADC_FREE,       // 0 - Порт свободен
+    ADC_CAPTURE,    // 1 - Порт занят (Захват)
+    ADC_BLOCK,      // 2 - Порт занят (буфер, block)
+    ADC_STREAM,     // 3 - Порт занят (идет поток stream)
+} adc_user_t;
+
+// Информация о состоянии (только для capture_timer, телеметрия эту фигню не трогает)
+static volatile adc_user_t adc_user;
+
+// занят ли АЦП захватом
+bool platform_adc_busy(void) {
+    // platform_adc_busy(): АЦП не свободен
+    // проверка на занятость АЦП по флагу (ADC_CAPTURE - 1, ADC_FREE - 0)
+    // return (adc_user == ADC_FREE) ? false : true;
+    return (bool)adc_user;
+}
+/// TASK 3.2.2 /// capture_timer /// END ///
+
+
+/// TASK 3.2.3 /// block_timer /// START /// TASK 3.3.5 ///
+// частота clk_adc, от неё делитель отсчитывает шаг
+#define ADC_CLOCK_HZ 48000000.0f
+
+static int block_channel;                           // Номер канала буфера
+static uint16_t block_samples[PLATFORM_BLOCK_MAX];  // Размер буфера
+static uint32_t block_start_us;                     // Время начала записи в буфер
+static volatile uint32_t block_end_us;              // Время окончания записи в буфер
+static volatile bool block_ready;                   // Флаг, что буфер заполнен
+
+// В задании п3.3.5 частота становится 500 кГц
+// АЦП в непрерывном режиме с шагом 44,1 кГц, буфер АЦП с запросом DMA на каждый отсчёт
+// bits8 — модуль сам отбрасывает 4 младших разряда (true), или берёт 12 бит (false)
+static void adc_free_running(bool bits8) {
+    // Выбор канала
+    adc_select_input(ADC_CHANNEL); 
+    // включает буфер АЦП и запрос DMA
+    adc_fifo_setup(true, true, 1, false, bits8);
+    // Время запроса блока DMA (прямого доступа к памяти) [настройка тактовой частоты]
+    // adc_set_clkdiv(48000000.0f / 44100 - 1);
+    // adc_set_clkdiv(ADC_CLOCK_HZ / PLATFORM_SAMPLE_RATE_HZ - 1); 
+
+    // Больше код захвата ничего не знает о том, что меряет.
+    adc_set_clkdiv(0); // настраивает делитель тактовой частоты (старт следующего по завершению предыдущего, ожидания нет)
+
+    /// ТЕОРИЯ т3.2.6 ///
+    // Функция adc_fifo_setup() включает буфер АЦП и запрос DMA, 
+    //  который выставляется, как только в буфере окажется хотя бы один отсчёт. 
+    //  Канал берёт отсчёты из регистра FIFO модуля АЦП и раскладывает по массиву. 
+    //  После adc_run(true) АЦП начинает снимать отсчёты, и через N шагов, 
+    //  то есть через N / 44100 секунды, массив заполнен. Всё это время ядро свободно.
+
+    /// ТЕОРИЯ п3.2.7д ///
+    //  Последний аргумент adc_fifo_setup() включает поле SHIFT регистра FCS. 
+    //  С ним АЦП кладёт в свой буфер не 12-битный код, а его старшие 8 бит
+
+    /// ТЕОРИЯ п3.3.5 ///
+    //  Формула делителя из п3.2.3, ADC_CLOCK_HZ / PLATFORM_SAMPLE_RATE_HZ - 1, даёт 95. 
+    //  Модуль добавляет к делителю единицу и запускает преобразование каждые 96 тактов, 
+    //  а преобразование само длится 96 тактов. Запуск приходит, пока идёт прошлое преобразование, 
+    //  и модуль его пропускает: отсчётов выходит вдвое меньше, 250 000 в секунду. 
+    //  Так и написано в RP2040 Datasheet, раздел «4.9.2.2. Free-running Sampling»: 
+    //  делитель ставят не меньше 96, а на пределе — ноль. 
+    //  С нулём следующее преобразование начинается сразу после прошлого.
+    /// ТЕОРИЯ п3.3.5 ///
+    //  Поставьте adc_set_clkdiv(0); в adc_free_running() вместо формулы. 
+    //  Больше код захвата ничего не знает о том, что меряет.
+}
+
+// АЦП обратно в режим отсчётов по команде
+static void adc_one_shot(void) {
+    adc_run(false);     // Стоп постоянного считывания напряжения
+    adc_fifo_drain();   // Остановка считывания отсчётов из ригистра FIFO
+    adc_fifo_setup(false, false, 0, false, false);
+    adc_set_clkdiv(0);  // настраивает делитель тактовой частоты (старт следующего по завершению предыдущего, ожидания нет)
+}
+
+// обработчик прерывания DMA_IRQ_1: блок захвачен
+static void on_block_done(void) {
+    // подтверждает запрос на прерывание (IRQ), связанный с DMA_IRQ_1, 
+    // и сбрасывает его как причину прерывания.
+    dma_channel_acknowledge_irq1(block_channel);    
+    block_end_us = time_us_32();    // Запомнили время окончания записи блока данных
+    adc_one_shot();                 // АЦП обратно в режим отсчётов по команде
+    block_ready = true;             // Флаг "Буфер заполнен"
+    adc_user = ADC_FREE;            // Флаг "Порт свободен"
+}
+
+// Инициализация блока обработчика прериывания DMA_IRQ_1
+static void f_on_block_done_init(void) {
+    // канал блока сообщает о конце через DMA_IRQ_1
+    block_channel = dma_claim_unused_channel(true);     // выдаёт свободный канал из двенадцати
+    dma_channel_set_irq1_enabled(block_channel, true);  // включает или отключает генерацию прерывания через линию DMA_IRQ_1 для указанного канала DMA
+    irq_set_exclusive_handler(DMA_IRQ_1, on_block_done);// Если было прерывание, вызвать функцию on_block_done
+    irq_set_enabled(DMA_IRQ_1, true);                   // включает или отключает конкретное прерывание на выполняющемся ядре процессора
+}
+
+// блок count отсчётов GP26 через DMA, о конце сообщает прерывание DMA;
+// false — АЦП занят или count больше PLATFORM_BLOCK_MAX
+bool platform_block_start(uint32_t count) {
+    // Проверка условий нормальной работы таймера через модуль DMA
+    if (adc_user != ADC_FREE || count == 0 || count > PLATFORM_BLOCK_MAX) return false;
+    // АЦП в непрерывном режиме с шагом 44,1 кГц, буфер АЦП с запросом DMA на каждый отсчёт
+    adc_free_running(false); // передача по 16 бит (false)
+
+    // 16-битные передачи из одного адреса в растущий, по запросу АЦП
+    dma_channel_config cfg = dma_channel_get_default_config(block_channel); // Получаем инфу о канале
+    channel_config_set_transfer_data_size(&cfg, DMA_SIZE_16); // Перекинуть блок размером 16 байт
+    channel_config_set_read_increment(&cfg, false); // Адрес считывания постоянен (не меняется)
+    channel_config_set_write_increment(&cfg, true); // Автоинкремент адреса для записи (заполнение буфера)
+    channel_config_set_dreq(&cfg, DREQ_ADC);        // Настраивает источник сигнала запроса на передачу данных (TREQ)
+
+    // Установка флагов
+    block_ready = false;    // Блок записывается (или пустой)
+    adc_user = ADC_BLOCK;   // Режим "Работа с буфером"
+
+    // куда, откуда, сколько; true — запустить сразу
+    // Настройка канала ДМА
+    dma_channel_configure(block_channel, &cfg, block_samples, &adc_hw->fifo, count, true);
+    block_start_us = time_us_32();  // Начало заполнения буфера
+    adc_run(true);                  // Запустили постоянное считывание напряжения
+    return true;    // Запуск таймера DMA без ошибок
+}
+
+// Проверка готовности блока (захват запускали, и набраны все отсчёты)
+bool platform_block_done(void) {
+    return block_ready;
+}
+
+// Ссылка на блок с результатами
+const uint16_t *platform_block_samples(void) {
+    return block_samples;
+}
+
+// время захвата блока, от запуска АЦП до последнего отсчёта
+uint32_t platform_block_time_us(void) {
+    return block_end_us - block_start_us;
+}
+/// TASK 3.2.3 /// block_timer /// END /// TASK 3.3.5 ///
+
+
+
+
+

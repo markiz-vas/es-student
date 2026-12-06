@@ -45,7 +45,7 @@ target_link_libraries(platform PRIVATE
     pico_stdlib             # основная библиотека SDK
     hardware_adc            # для измерения напряжения на плате (АЦП)
     hardware_uart           # для интерфейса передачи данных (UART)
-    # hardware_dma          # для подключения контролера (DMA - Direct Memory Access — прямой доступ к памяти)
+    hardware_dma            # для подключения контролера (DMA - Direct Memory Access — прямой доступ к памяти)
     # hardware_pwm          # для задания частоты на выводе через PWM (Pulse Width Modulation - Широтно-импульсная модуляция - ШИМ)
     # pico_cyw43_arch_none  # pico_w #  # we need Wifi to access the GPIO, but we don't need anything else
 )
@@ -68,6 +68,7 @@ add_library(logic STATIC
     logic/pi-task/pi-task.c             # задача вычисления пи
     logic/edge-task/edge-task.c         # задача замера фронтов
     logic/uart-task/uart-task.c         # задача обмена по UART
+    logic/block-task/block-task.c       # задача заполнения буфера АЦП (DMA)
 )
 
 # путь к заголовкам — папка logic
