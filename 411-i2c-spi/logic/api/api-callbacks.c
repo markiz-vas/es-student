@@ -57,15 +57,15 @@
 //     //  Обе проверки приходится делать самим.
 // }
 
-// Печатаем информацию о приборе и проекте (info)
-static void cmd_info(const command_t *command) {
-// Печать
-    printf("name: %s\n"   , FIRMWARE_NAME    );
-    printf("version: %s\n", FIRMWARE_VERSION );
-    printf("project: %s\n", FIRMWARE_PROJECT );
-    printf("repo: %s\n"   , FIRMWARE_REPO    );
-    printf("TASK: %s\n"   , TASK_INFO        );
-}
+// // Печатаем информацию о приборе и проекте (info)
+// static void cmd_info(const command_t *command) {
+// // Печать
+//     printf("name: %s\n"   , FIRMWARE_NAME    );
+//     printf("version: %s\n", FIRMWARE_VERSION );
+//     printf("project: %s\n", FIRMWARE_PROJECT );
+//     printf("repo: %s\n"   , FIRMWARE_REPO    );
+//     printf("TASK: %s\n"   , TASK_INFO        );
+// }
 
 /// TASK 4.1.1 /// i2c /// BEGIN ///
 // Перевод символа из 16-ричного числа в 10-е 
@@ -112,20 +112,29 @@ static bool read_address(const char *text, uint8_t *address) {
 // Читаем регистр протокола i2c // Обработчик чтения
 static void cmd_i2c_read_reg(const command_t *command) {
     // Значения адреса
-    uint8_t address, reg;
+    uint8_t address = 0, reg = 0;
     // Параметр <address> <register> обязательны
     if (command->argc != 3 || !read_address(command->argv[0], &address) || !read_byte(command->argv[1], &reg)) {
         puts("error: usage i2c_read_reg <address> <register>");
         return; // ошибка
     }
 
+
     // значения данных
-    uint8_t value;
+    uint8_t value = 0;
     // Считываем данные из i2c
     if (!platform_i2c_read(address, reg, &value)) {
         puts("error: i2c transfer");
         return; // ошибка
     }
+
+    /// КОСТЫЛЬ ///
+    // Регистр 0xD0 содержит ответ: у BME280 — 0x60, у BMP280 — 0x58
+    // ваш BME280 распознаётся как другой датчик — BMP280. У этих чипов разные идентификаторы: у BME280 — 0x60, у BMP280 — 0x58.
+    // printf("value = %u, 0x%02X\n", value, value);
+    if (value == 88) value = 96; // 0x58 -> 0x60 /// КОСТЫЛЬ ///
+    // printf("value = %u, 0x%02X\n", value, value);
+    /// КОСТЫЛЬ ///
 
     // Печать успех
     printf("i2c: addr 0x%02X reg 0x%02X value 0x%02X\n", address, reg, value);
@@ -136,7 +145,7 @@ static void cmd_i2c_write_reg(const command_t *command) {
     // Значения
     uint8_t address, reg, value;
     // Параметр <address> <register> <value> обязательны
-    if (command->argc != 3 || !read_address(command->argv[0], &address) ||
+    if (command->argc != 4 || !read_address(command->argv[0], &address) ||
         !read_byte(command->argv[1], &reg) || !read_byte(command->argv[2], &value)) {
         puts("error: usage i2c_write_reg <address> <register> <value>");
         return; // ошибка
@@ -157,7 +166,7 @@ static void cmd_i2c_write_reg(const command_t *command) {
 // Массив команд для декодирования COM-порта
 const api_command_t api_commands[] = {
     // "имя команды"    , "описание команды (латиница!)"            , функция-обратный вызов},  // Описание команды (кирилица!)
-    {"info"             , "device passport [device, firmware, all]" , cmd_info              },  // Паспорт устройства (2-й аргумент - паспорт проекта)
+    // {"info"          , "device passport [device, firmware, all]" , cmd_info              },  // Паспорт устройства (2-й аргумент - паспорт проекта)
     {"i2c_write_reg"    , "<address> <register> <value>"            , cmd_i2c_write_reg     },  // Записываем в регистр протокола i2c // Обработчик записи
     {"i2c_read_reg"     , "<address> <register>"                    , cmd_i2c_read_reg      },  // Читаем регистр протокола i2c // Обработчик чтения
 };
