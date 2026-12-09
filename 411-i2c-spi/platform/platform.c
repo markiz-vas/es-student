@@ -29,7 +29,7 @@
 #define BUS_BAUD 100000
 #define I2C_TIMEOUT_US 10000
 
-// Добавьте в перечисление SPI_CS_HOLD_US = 2
+// Добавьте в перечисление SPI_CS_HOLD_US = 2 mks
 #define SPI_CS_HOLD_US 2
 // выводы модуля spi
 #define SPI0_SCK_PIN 2
@@ -60,7 +60,7 @@ static void f_led_init(void) {
 
 // Инициализация, настраивает выводы под протокол i2c
 static void f_i2c_init(void) {
-    i2c_init(i2c0, BUS_BAUD);   //инициализирует аппаратный блок I2C
+    i2c_init(i2c0, BUS_BAUD);   //инициализирует аппаратный блок I2C0
     gpio_disable_pulls(I2C0_SDA_PIN);   
     gpio_set_function (I2C0_SDA_PIN, GPIO_FUNC_I2C);   // SDA
     gpio_disable_pulls(I2C0_SCL_PIN);
@@ -75,22 +75,30 @@ static void f_i2c_init(void) {
 
 // Инициализация, настраивает выводы под протокол spi
 static void f_spi_init(void) {
+    // Инициализация пинов CSn
     for (uint cs = 0; cs < PLATFORM_SPI_CS_COUNT; cs++) {
-        uint pin = spi_cs_pins[cs];
-        gpio_init(pin);
-        gpio_put(pin, 1);
-        gpio_set_dir(pin, GPIO_OUT);
+        uint pin = spi_cs_pins[cs];     // Прочитали пин
+        gpio_init(pin);                 // Инициализация пина
+        gpio_put(pin, 1);               // Подали питание на пин
+        gpio_set_dir(pin, GPIO_OUT);    // Пин работает на выход
     }
 
-    spi_init(spi0, BUS_BAUD);
-    spi_set_format(spi0, 8, SPI_CPOL_1, SPI_CPHA_1, SPI_MSB_FIRST);
-    gpio_set_function(SPI0_SCK_PIN, GPIO_FUNC_SPI);  // SCK
-    gpio_set_function(SPI0_TX_PIN, GPIO_FUNC_SPI);  // MOSI
+    spi_init(spi0, BUS_BAUD);   //инициализирует аппаратный блок I2C0
+    spi_set_format(spi0, 8, SPI_CPOL_1, SPI_CPHA_1, SPI_MSB_FIRST); // Настройка протокола
+    gpio_set_function(SPI0_SCK_PIN, GPIO_FUNC_SPI); // SCK  // 2
+    gpio_set_function(SPI0_TX_PIN, GPIO_FUNC_SPI);  // MOSI // 3
     gpio_pull_down(4); // Свободный вход MISO подтянут к нулю
     //gpio_pull_down(SPI0_RX_PIN); // То же самое, но проверку этот блок не проходит. ИДИОТЫ
-    gpio_set_function(SPI0_RX_PIN, GPIO_FUNC_SPI);  // MISO
+    gpio_set_function(SPI0_RX_PIN, GPIO_FUNC_SPI);  // MISO // 4
 
-    // Нихрена не понял, особенно, зачем цикл вначале
+    /// ТЕОРИЯ ///
+    // SPI — это синхронный полнодуплексный интерфейс.
+    // spi_set_format - позволяет задать ключевые параметры, которые определяют формат передачи данных.
+    //  канал вывода (spi0 - зарезервированная ссылка на 0-й канал spi)
+    //  Количество бит данных за одну передачу (data_bits). Допустимый диапазон — от 4 до 16 бит. 
+    //  Полярность тактового сигнала (cpol). Определяет, какой уровень сигнала на линии SSPCLKOUT считается активным (0 или 1). 
+    //  Фаза тактового сигнала (cpha). Указывает, в какой момент цикла (по спаду или подъёму) происходит смена данных относительно фронта тактового сигнала. 
+    //  Порядок отправки битов (order). Определяет, какой бит передаётся первым — старший (MSB) или младший (LSB).
 }
 
 // запускает стандартный ввод-вывод и настраивает выводы
@@ -208,28 +216,39 @@ bool platform_i2c_read(uint8_t address, uint8_t reg, uint8_t *value) {
 
 
 /// TASK 4.1.2 /// spi /// BEGIN ///
+// Запись по протоколу spi
 void platform_spi_write(uint8_t cs, uint8_t command, uint8_t value) {
+    // Данные
     const uint8_t bytes[] = {command, value};
+    // Отключаем пин CSn 
     gpio_put(spi_cs_pins[cs], 0);
+    // Передача данных по протоколу 
     spi_write_blocking(spi0, bytes, sizeof(bytes));
+    // создаёт задержку путём «пустого» ожидания (busy-wait)
     busy_wait_us_32(SPI_CS_HOLD_US);
+    // Включить пин CSn
     gpio_put(spi_cs_pins[cs], 1);
 }
 
+// Чтение по протоколу spi
 uint8_t platform_spi_read(uint8_t cs, uint8_t command, uint8_t pause_us) {
+    // Сюда запишутся данные
     uint8_t value;
+    // Отключаем пин CSn 
     gpio_put(spi_cs_pins[cs], 0);
+    // Передача данных по протоколу (номер реестра 0xD0)
     spi_write_blocking(spi0, &command, 1);
-    if (pause_us != 0) {
-        busy_wait_us_32(pause_us);
-    }
+    // Если есть ожидание - ждёмс
+    if (pause_us != 0) busy_wait_us_32(pause_us);
+    // Считывам ответ из протокола
     spi_read_blocking(spi0, 0x00, &value, 1);
+    // создаёт задержку путём «пустого» ожидания (busy-wait)
     busy_wait_us_32(SPI_CS_HOLD_US);
+    // Включить пин CSn
     gpio_put(spi_cs_pins[cs], 1);
+    // Вернуть данные
     return value;
 }
-
-// Опять же, нихрена не понятно, что делают эти функции. Нужно разбираться
 
 /// ТЕОРИЯ /// п4.1.2 ///
 //  В режиме 3 линия SCK в покое высокая. При чтении ведущий держит CS низким, 

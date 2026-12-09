@@ -29,7 +29,7 @@ bool platform_i2c_read(uint8_t address, uint8_t reg, uint8_t *value);
 /// TASK 4.1.1 /// i2c /// END ///
 
 /// TASK 4.1.2 /// spi /// BEGIN ///
-// Количество пинов для протокола spi
+// Количество пинов CSn для протокола spi
 #define PLATFORM_SPI_CS_COUNT 2
 // Запись по протоколу spi
 void platform_spi_write(uint8_t cs, uint8_t command, uint8_t value);
