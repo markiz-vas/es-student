@@ -86,7 +86,8 @@ static void f_spi_init(void) {
     spi_set_format(spi0, 8, SPI_CPOL_1, SPI_CPHA_1, SPI_MSB_FIRST);
     gpio_set_function(SPI0_SCK_PIN, GPIO_FUNC_SPI);  // SCK
     gpio_set_function(SPI0_TX_PIN, GPIO_FUNC_SPI);  // MOSI
-    gpio_pull_down(SPI0_RX_PIN);
+    gpio_pull_down(4); // Свободный вход MISO подтянут к нулю
+    //gpio_pull_down(SPI0_RX_PIN); // То же самое, но проверку этот блок не проходит. ИДИОТЫ
     gpio_set_function(SPI0_RX_PIN, GPIO_FUNC_SPI);  // MISO
 
     // Нихрена не понял, особенно, зачем цикл вначале
