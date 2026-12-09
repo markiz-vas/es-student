@@ -52,6 +52,7 @@ target_link_libraries(platform PRIVATE
     pico_stdlib             # основная библиотека SDK
     hardware_i2c            # подключение библиотеки протокола i2c
     hardware_spi            # подключение библиотеки протокола spi
+    pico_multicore          # подключение второго ядра (мультизадачность)
     # pico_cyw43_arch_none  # pico_w #  # we need Wifi to access the GPIO, but we don't need anything else
 )
 ### PLATFORM ### END ###
@@ -63,6 +64,7 @@ add_library(logic STATIC
     # исходники api, led-task, button-task и pi-task
     logic/api/api.c                     # протокол usb-COM_port
     logic/api/api-callbacks.c           # команды и вызов обработчиков (printf)
+    logic/slave/slave.c                 # ведомое устройство
 )
 
 # путь к заголовкам — папка logic

@@ -10,6 +10,24 @@
 #include "stdio-text-protocol/stdio-text-protocol.h"
 // заголовочный файл протокола api
 #include "api/api.h"
+// заголовочный файл задача ведомого устройства
+#include "slave/slave.h"
+
+
+
+// Точка входа ядра 1
+static void slave_core(void) {
+    // Инициализация задач второго ядра
+    slave_device_init();
+
+    // Бесконечный цикл (Суперцикл) второго ядра
+    while (1) {
+        // Задача ведомого устройства
+        slave_device_handle();
+    }
+}
+
+
 
 
 
@@ -32,12 +50,15 @@ int main()
     // ведь и print_f() на месте, и канал формально существует,
     // просто он не попал в образ или не был включён.
 
-    // Включить светодиод
+    // Включить светодиод (на первом ядре)
     platform_led_set(true);
 
     // text-protocol //
     // Инициализация протокола через usb
     stdio_text_protocol_init();
+
+    // slave-task // (запуск задачи ведомого, второго ядра)
+    platform_start_core1(slave_core);
     
 
     // Бесконечный цикл (Суперцикл) - это обязательное условие,

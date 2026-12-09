@@ -36,3 +36,17 @@ void platform_spi_write(uint8_t cs, uint8_t command, uint8_t value);
 // Чтение по протоколу spi
 uint8_t platform_spi_read(uint8_t cs, uint8_t command, uint8_t pause_us);
 /// TASK 4.1.2 /// spi /// END ///
+
+
+
+/// TASK 4.1.3 /// led-slave /// BEGIN ///
+// Запускаем второе ядро и мультизадачность
+void platform_start_core1(void (*entry)(void));
+// включить светодиод второй
+void platform_led_2_set(bool on);
+// Инициализация ведомого устройства
+void platform_slave_init(void);
+// Текущее время
+uint32_t platform_time_ms(void);
+/// TASK 4.1.3 /// led-slave /// END ///
+

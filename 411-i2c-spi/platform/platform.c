@@ -10,6 +10,8 @@
 #include "hardware/i2c.h"
 // заголовочные файлы интерфейса spi
 #include "hardware/spi.h"
+// заголовочный файл мультизадачности (второго ядра)
+#include "pico/multicore.h"
 
 // Pico W devices use a GPIO on the WIFI chip for the LED,
 // so when building for Pico W, CYW43_WL_GPIO_LED_PIN will be defined // pico_w //
@@ -20,6 +22,7 @@
 
 // Вывод светодиода
 #define LED_PIN 17
+#define LED_PIN_2 21
 
 // выводы модуля i2c0
 #define I2C0_SDA_PIN 8
@@ -55,6 +58,10 @@ static void f_led_init(void) {
     // Initialisation GPIO
     gpio_init(LED_PIN);                 // инициализируем пин светодиода
     gpio_set_dir(LED_PIN, GPIO_OUT);    // настраиваем пин светодиода на выход
+
+    // // Initialisation GPIO
+    // gpio_init(LED_PIN_2);                 // инициализируем пин светодиода
+    // gpio_set_dir(LED_PIN_2, GPIO_OUT);    // настраиваем пин светодиода на выход
 }
 
 
@@ -256,3 +263,32 @@ uint8_t platform_spi_read(uint8_t cs, uint8_t command, uint8_t pause_us) {
 //  Для BME280 пауза между байтами равна нулю. 
 
 /// TASK 4.1.2 /// spi /// END ///
+
+
+/// TASK 4.1.3 /// led-slave /// BEGIN ///
+// Запускаем второе ядро и мультизадачность
+void platform_start_core1(void (*entry)(void)) {
+    // запускает код на втором ядре (core 1) микроконтроллера RP2040
+    // entry - функция входа второго ядра
+    multicore_launch_core1(entry);
+}
+
+// включить светодиод второй
+void platform_led_2_set(bool on) {
+    gpio_put(LED_PIN_2, on);
+}
+
+// Инициализация ведомого устройства
+void platform_slave_init(void) {
+    // Инициализация светодиода на ведомом устройстве
+    gpio_init(LED_PIN_2);
+    gpio_put(LED_PIN_2, 0);
+    gpio_set_dir(LED_PIN_2, GPIO_OUT);
+}
+
+// Текущее время
+uint32_t platform_time_ms(void) {
+    // Получаем время в ms
+    return to_ms_since_boot(get_absolute_time());
+}
+/// TASK 4.1.3 /// led-slave /// END ///
