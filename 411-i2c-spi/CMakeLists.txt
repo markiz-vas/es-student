@@ -53,6 +53,7 @@ target_link_libraries(platform PRIVATE
     hardware_i2c            # подключение библиотеки протокола i2c
     hardware_spi            # подключение библиотеки протокола spi
     pico_multicore          # подключение второго ядра (мультизадачность)
+    pico_i2c_slave          # подключение протокола i2c на ведомом устройстве
     # pico_cyw43_arch_none  # pico_w #  # we need Wifi to access the GPIO, but we don't need anything else
 )
 ### PLATFORM ### END ###

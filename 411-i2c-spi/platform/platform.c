@@ -12,6 +12,8 @@
 #include "hardware/spi.h"
 // заголовочный файл мультизадачности (второго ядра)
 #include "pico/multicore.h"
+// заголовочные файлы интерфейса i2c для второго ядра
+#include "pico/i2c_slave.h"
 
 // Pico W devices use a GPIO on the WIFI chip for the LED,
 // so when building for Pico W, CYW43_WL_GPIO_LED_PIN will be defined // pico_w //
@@ -27,6 +29,9 @@
 // выводы модуля i2c0
 #define I2C0_SDA_PIN 8
 #define I2C0_SCL_PIN 9
+// выводы модуля i2c1
+#define I2C1_SDA_PIN 6
+#define I2C1_SCL_PIN 7
 
 // Задайте в перечислении BUS_BAUD = 100000 и I2C_TIMEOUT_US = 10000
 #define BUS_BAUD 100000
@@ -278,17 +283,117 @@ void platform_led_2_set(bool on) {
     gpio_put(LED_PIN_2, on);
 }
 
+    // // Инициализация ведомого устройства
+    // void platform_slave_init(void) {
+    //     // Инициализация светодиода на ведомом устройстве
+    //     gpio_init(LED_PIN_2);
+    //     gpio_put(LED_PIN_2, 0);
+    //     gpio_set_dir(LED_PIN_2, GPIO_OUT);
+    // }
+
+    // // Текущее время
+    // uint32_t platform_time_ms(void) {
+    //     // Получаем время в ms
+    //     return to_ms_since_boot(get_absolute_time());
+    // }
+/// TASK 4.1.3 /// led-slave /// END ///
+
+
+/// TASK 4.1.4 /// i2c-slave /// BEGIN ///
+// Функции обратного вызова
+static platform_register_read_t i2c_read_register;
+static platform_register_write_t i2c_write_register;
+// Номер регистра ведомого
+static uint8_t i2c_register;
+// Перечисляемый тип фазы передачи по протоколу i2c
+static enum {   I2C_REGISTER,   // Обращение к регистру
+                I2C_VALUE,      // Получение данных
+                I2C_DONE        // Передача завершена
+            } i2c_phase;    // Название перечисляемого типа
+
+// Обработчик вызова по протоколу i2c // Обратный вызов
+static void i2c_slave_event(i2c_inst_t *i2c, i2c_slave_event_t event) {
+    // Обрабатываем значения
+    switch (event) {
+    case I2C_SLAVE_RECEIVE:
+        //  i2c_read_byte_raw() забирает байт из очереди. Первый байт выбирает регистр, второй содержит значение.
+        // Пока на входе есть данные - читаем их
+        while (i2c_get_read_available(i2c)) {
+            uint8_t byte = i2c_read_byte_raw(i2c);
+            // Читаем регистр
+            if (i2c_phase == I2C_REGISTER) {
+                i2c_register = byte;
+                i2c_phase = I2C_VALUE;
+            // Передаем данные
+            } else if (i2c_phase == I2C_VALUE) {
+                i2c_write_register(i2c_register, byte);
+                i2c_phase = I2C_DONE;
+            }
+        }//while
+        break;
+    case I2C_SLAVE_REQUEST:
+        //  i2c_write_byte_raw() кладёт значение регистра в очередь передачи.
+        // Запись данных в регистр
+        i2c_write_byte_raw(i2c, i2c_read_register(i2c_register));
+        break;
+    case I2C_SLAVE_FINISH:
+        //  Сбрасывает этап приёма. Номер регистра сохраняется для чтения после повторного START.
+        // Повторный START завершает фазу записи, сохраняя номер регистра.
+        i2c_phase = I2C_REGISTER;
+        break;
+    }
+
+    /// ТЕОРИЯ ///
+    // i2c_slave_event_t — это перечисление (enum) в SDK для Raspberry Pi Pico, 
+    //  которое описывает возможные события при работе микроконтроллера 
+    //  в режиме ведомого (slave) по протоколу I²C.
+    // I2C_SLAVE_RECEIVE — произошла приём данных от ведущего (master).
+    // I2C_SLAVE_REQUEST — ведущий отправил запрос на доступ к данным.
+    // I2C_SLAVE_FINISH  — ведущее завершило передачу данных.
+
+    // i2c_inst_t — тип-указатель на структуру экземпляра интерфейса I2C.
+
+    // i2c_get_read_available - это инструмент, который помогает проверить, 
+    //  сколько байт данных уже поступило в приёмный буфер I2C
+
+    // i2c_read_byte_raw - неблокирующе считывает один байт 
+    //  из аппаратного буфера приёма (Rx FIFO) контроллера I2C
+
+    // i2c_write_byte_raw - инструмент для прямой записи байта 
+    //  в буфер передачи (Tx FIFO) аппаратного интерфейса I2C.
+
+    // i2c_write_register - функция обратного вызова
+    // i2c_read_register  - функция обратного вызова
+}
+
 // Инициализация ведомого устройства
-void platform_slave_init(void) {
-    // Инициализация светодиода на ведомом устройстве
+void platform_slave_init(uint8_t address, platform_register_read_t read_register,
+                         platform_register_write_t write_register) {
+    // Инициализация светодиода (выключен)
     gpio_init(LED_PIN_2);
     gpio_put(LED_PIN_2, 0);
     gpio_set_dir(LED_PIN_2, GPIO_OUT);
-}
 
-// Текущее время
-uint32_t platform_time_ms(void) {
-    // Получаем время в ms
-    return to_ms_since_boot(get_absolute_time());
+    // Функции обратного вызова
+    i2c_read_register = read_register;
+    i2c_write_register = write_register;
+
+    // Инициализация, настраивает выводы под протокол i2c (для ведомого)
+    i2c_init(i2c1, BUS_BAUD);
+    gpio_disable_pulls(I2C1_SDA_PIN);
+    gpio_set_function(I2C1_SDA_PIN, GPIO_FUNC_I2C);   // SDA
+    gpio_disable_pulls(I2C1_SCL_PIN);
+    gpio_set_function(I2C1_SCL_PIN, GPIO_FUNC_I2C);   // SCL
+
+    // При обращении по "address" вызвать функцию (обратным вызовом)
+    i2c_slave_init(i2c1, address, i2c_slave_event);
+
+    /// ТЕОРИЯ /// п4.1.4 ///
+    //  Библиотека pico_i2c_slave разрешает события контроллера, 
+    //  регистрирует свой обработчик и включает I2C1_IRQ на текущем ядре. 
+    //  При прерывании SDK вызывает i2c_slave_event(). 
+    //  После обработки ядро возвращается к суперциклу.
 }
-/// TASK 4.1.3 /// led-slave /// END ///
+/// TASK 4.1.4 /// i2c-slave /// END ///
+
+

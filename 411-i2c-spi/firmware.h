@@ -3,12 +3,12 @@
 
 // Название модуля и его версия
 #define FIRMWARE_NAME "es-i2c-spi"
-#define FIRMWARE_VERSION "4.1.3"
+#define FIRMWARE_VERSION "4.1.4"
 
 // Информация о проекте
 #define FIRMWARE_PROJECT "411-i2c-spi"
 #define FIRMWARE_REPO "https://github.com/markiz-vas/es-student"
-#define TASK_INFO "п4.1.3 Ведомое устройство на втором ядре"
+#define TASK_INFO "п4.1.4 Доступ к ведомому устройству по I²C"
 
 // тип со сведениями о проекте: Имя, сайт, задание, время и др.
 typedef struct
