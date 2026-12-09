@@ -51,6 +51,7 @@ target_include_directories(platform PUBLIC
 target_link_libraries(platform PRIVATE
     pico_stdlib             # основная библиотека SDK
     hardware_i2c            # подключение библиотеки протокола i2c
+    hardware_spi            # подключение библиотеки протокола spi
     # pico_cyw43_arch_none  # pico_w #  # we need Wifi to access the GPIO, but we don't need anything else
 )
 ### PLATFORM ### END ###

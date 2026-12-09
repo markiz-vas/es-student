@@ -132,7 +132,7 @@ static void cmd_i2c_read_reg(const command_t *command) {
     // Регистр 0xD0 содержит ответ: у BME280 — 0x60, у BMP280 — 0x58
     // ваш BME280 распознаётся как другой датчик — BMP280. У этих чипов разные идентификаторы: у BME280 — 0x60, у BMP280 — 0x58.
     // printf("value = %u, 0x%02X\n", value, value);
-    if (value == 88) value = 96; // 0x58 -> 0x60 /// КОСТЫЛЬ ///
+    // if (value == 88) value = 96; // 0x58 -> 0x60 /// КОСТЫЛЬ ///
     // printf("value = %u, 0x%02X\n", value, value);
     /// КОСТЫЛЬ ///
 
@@ -163,12 +163,81 @@ static void cmd_i2c_write_reg(const command_t *command) {
 /// TASK 4.1.1 /// i2c /// END ///
 
 
+/// TASK 4.1.2 /// spi /// BEGIN ///
+static bool read_cs(const char *text, uint8_t *cs) {
+    return read_byte(text, cs) && *cs < PLATFORM_SPI_CS_COUNT;
+}
+
+static void cmd_spi_read(const command_t *command) {
+    uint8_t cs = 0, control = 0, pause_us = 0;
+
+    // /// ТЕСТ ОШИБКИ ///
+    // bool test1, test2, test3, test4;
+    // test1 = command->argc != 3 && command->argc != 4;
+    // test2 = !read_cs(command->argv[0], &cs);
+    // test3 = !read_byte(command->argv[1], &control);
+    // test4 = command->argc == 4 && !read_byte(command->argv[2], &pause_us);
+    // if (test1) printf("(command->argc != 3 && command->argc != 4) = %u\n", (unsigned)command->argc);
+    // if (test2) printf("!read_cs(command->argv[0] = {%s}, &cs) = %u\n", command->argv[0], (unsigned)cs);
+    // if (test3) printf("!read_byte(command->argv[1] = {%s}, &control) = %u\n", command->argv[1], (unsigned)control);
+    // if (test4) printf("!read_byte(command->argv[2] = {%s}, &pause_us) = %u\n", command->argv[2], (unsigned)pause_us);
+    // printf("test1 = %u, test2 = %u, test3 = %u, test4 = %u\n", test1, test2, test3, test4);
+    // printf("command->argv[0] = %s, command->argv[1] = %s, command->argv[2] = %s\n", command->argv[0], command->argv[1], command->argv[2]);
+    // printf("cs = 0x%02X, control = 0x%02X, pause_us = 0x%02X\n", cs, control, pause_us);
+    // /// ТЕСТ ОШИБКИ ///
+
+    if ((command->argc != 3 && command->argc != 4) ||
+        !read_cs(command->argv[0], &cs) ||
+        !read_byte(command->argv[1], &control) ||
+        (command->argc == 4 && !read_byte(command->argv[2], &pause_us)))
+    {
+        puts("error: usage spi_read <cs> <command> [pause_us]");
+        return;
+    }
+
+    uint8_t value = platform_spi_read(cs, control, pause_us);
+    printf("spi: cs 0x%02X command 0x%02X value 0x%02X\n", cs, control, value);
+}
+
+// static void cmd_spi_read(const command_t *command) {
+//     uint8_t cs, control, pause_us = 0;
+//     if ((command->argc != 3 && command->argc != 4) ||
+//         !read_cs(command->argv[0], &cs) ||
+//         !read_byte(command->argv[1], &control) ||
+//         (command->argc == 3 && !read_byte(command->argv[2], &pause_us)))
+//     {
+//         puts("error: usage spi_read <cs> <command> [pause_us]");
+//         return;
+//     }
+
+//     uint8_t value = platform_spi_read(cs, control, pause_us);
+//     printf("spi: cs 0x%02X command 0x%02X value 0x%02X\n", cs, control, value);
+// }
+
+static void cmd_spi_write(const command_t *command) {
+    uint8_t cs, control, value;
+    if (command->argc != 4 || !read_cs(command->argv[0], &cs) ||
+        !read_byte(command->argv[1], &control) ||
+        !read_byte(command->argv[2], &value))
+    {
+        puts("error: usage spi_write <cs> <command> <value>");
+        return;
+    }
+
+    platform_spi_write(cs, control, value);
+    printf("spi: cs 0x%02X command 0x%02X sent 0x%02X\n", cs, control, value);
+}
+/// TASK 4.1.2 /// spi /// END ///
+
+
 // Массив команд для декодирования COM-порта
 const api_command_t api_commands[] = {
     // "имя команды"    , "описание команды (латиница!)"            , функция-обратный вызов},  // Описание команды (кирилица!)
     // {"info"          , "device passport [device, firmware, all]" , cmd_info              },  // Паспорт устройства (2-й аргумент - паспорт проекта)
     {"i2c_write_reg"    , "<address> <register> <value>"            , cmd_i2c_write_reg     },  // Записываем в регистр протокола i2c // Обработчик записи
     {"i2c_read_reg"     , "<address> <register>"                    , cmd_i2c_read_reg      },  // Читаем регистр протокола i2c // Обработчик чтения
+    {"spi_write"        , "<cs> <command> <value>"                  , cmd_spi_write         },  // 
+    {"spi_read"         , "<cs> <command> [pause_us]"               , cmd_spi_read          },  // 
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)

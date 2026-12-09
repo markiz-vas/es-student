@@ -8,6 +8,8 @@
 #include "hardware/gpio.h"
 // заголовочные файлы интерфейса i2c
 #include "hardware/i2c.h"
+// заголовочные файлы интерфейса spi
+#include "hardware/spi.h"
 
 // Pico W devices use a GPIO on the WIFI chip for the LED,
 // so when building for Pico W, CYW43_WL_GPIO_LED_PIN will be defined // pico_w //
@@ -17,7 +19,7 @@
 
 
 // Вывод светодиода
-#define LED_PIN 16
+#define LED_PIN 17
 
 // выводы модуля i2c0
 #define I2C0_SDA_PIN 8
@@ -26,6 +28,19 @@
 // Задайте в перечислении BUS_BAUD = 100000 и I2C_TIMEOUT_US = 10000
 #define BUS_BAUD 100000
 #define I2C_TIMEOUT_US 10000
+
+// Добавьте в перечисление SPI_CS_HOLD_US = 2
+#define SPI_CS_HOLD_US 2
+// выводы модуля spi
+#define SPI0_SCK_PIN 2
+#define SPI0_TX_PIN 3
+#define SPI0_RX_PIN 4
+#define SPI0_CSn_PIN 5
+#define SPI0_RX_PIN_2 16
+
+// Список пинов для протокола spi
+static const uint spi_cs_pins[PLATFORM_SPI_CS_COUNT] = {SPI0_RX_PIN_2, SPI0_CSn_PIN};
+
 
 
 // Инициализация, настраивает вывод на выход и гасит/зажигает светодиод
@@ -58,6 +73,24 @@ static void f_i2c_init(void) {
     //  конкретному выводу GPIO (General Purpose Input/Output)
 }
 
+// Инициализация, настраивает выводы под протокол spi
+static void f_spi_init(void) {
+    for (uint cs = 0; cs < PLATFORM_SPI_CS_COUNT; cs++) {
+        uint pin = spi_cs_pins[cs];
+        gpio_init(pin);
+        gpio_put(pin, 1);
+        gpio_set_dir(pin, GPIO_OUT);
+    }
+
+    spi_init(spi0, BUS_BAUD);
+    spi_set_format(spi0, 8, SPI_CPOL_1, SPI_CPHA_1, SPI_MSB_FIRST);
+    gpio_set_function(SPI0_SCK_PIN, GPIO_FUNC_SPI);  // SCK
+    gpio_set_function(SPI0_TX_PIN, GPIO_FUNC_SPI);  // MOSI
+    gpio_pull_down(SPI0_RX_PIN);
+    gpio_set_function(SPI0_RX_PIN, GPIO_FUNC_SPI);  // MISO
+
+    // Нихрена не понял, особенно, зачем цикл вначале
+}
 
 // запускает стандартный ввод-вывод и настраивает выводы
 void platform_master_init(void) {
@@ -69,6 +102,9 @@ void platform_master_init(void) {
 
     // Инициализация, настраивает выводы под протокол i2c
     f_i2c_init();
+
+    // Инициализация, настраивает выводы под протокол spi
+    f_spi_init();
 }
 
 // включить светодиод
@@ -169,3 +205,34 @@ bool platform_i2c_read(uint8_t address, uint8_t reg, uint8_t *value) {
 }
 /// TASK 4.1.1 /// i2c /// END ///
 
+
+/// TASK 4.1.2 /// spi /// BEGIN ///
+void platform_spi_write(uint8_t cs, uint8_t command, uint8_t value) {
+    const uint8_t bytes[] = {command, value};
+    gpio_put(spi_cs_pins[cs], 0);
+    spi_write_blocking(spi0, bytes, sizeof(bytes));
+    busy_wait_us_32(SPI_CS_HOLD_US);
+    gpio_put(spi_cs_pins[cs], 1);
+}
+
+uint8_t platform_spi_read(uint8_t cs, uint8_t command, uint8_t pause_us) {
+    uint8_t value;
+    gpio_put(spi_cs_pins[cs], 0);
+    spi_write_blocking(spi0, &command, 1);
+    if (pause_us != 0) {
+        busy_wait_us_32(pause_us);
+    }
+    spi_read_blocking(spi0, 0x00, &value, 1);
+    busy_wait_us_32(SPI_CS_HOLD_US);
+    gpio_put(spi_cs_pins[cs], 1);
+    return value;
+}
+
+// Опять же, нихрена не понятно, что делают эти функции. Нужно разбираться
+
+/// ТЕОРИЯ /// п4.1.2 ///
+//  В режиме 3 линия SCK в покое высокая. При чтении ведущий держит CS низким, 
+//  отправляет управляющий байт и выдаёт ещё восемь тактов для приёма ответа. 
+//  Для BME280 пауза между байтами равна нулю. 
+
+/// TASK 4.1.2 /// spi /// END ///
