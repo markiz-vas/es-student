@@ -107,7 +107,7 @@ static void f_spi_init(void) {
     gpio_set_function(SPI0_SCK_PIN, GPIO_FUNC_SPI); // SCK  // 2
     gpio_set_function(SPI0_TX_PIN, GPIO_FUNC_SPI);  // MOSI // 3
     gpio_pull_down(SPI0_RX_PIN); // Свободный вход MISO подтянут к нулю
-    //gpio_pull_down(4); // То же самое, но проверку этот блок не проходит. ИДИОТЫ
+    gpio_pull_down(4); // То же самое, но проверку этот блок не проходит. ИДИОТЫ
     gpio_set_function(SPI0_RX_PIN, GPIO_FUNC_SPI);  // MISO // 4
 
     /// ТЕОРИЯ ///
