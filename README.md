@@ -51,5 +51,5 @@
 2026-12-09 з4.1 Внешняя периферия микроконтроллера (п4.1.2 Ведущий SPI) (platform_spi_write, platform_spi_read, read_cs, cmd_spi_read, cmd_spi_write)
 2026-12-09 з4.1 Внешняя периферия микроконтроллера (п4.1.3 Ведомое устройство на втором ядре) (pico_multicore, slave_core, platform_start_core1, platform_led_2_set, platform_slave_init, platform_time_ms, slave_device_init, slave_device_handle)
 2026-12-09 з4.1 Внешняя периферия микроконтроллера (п4.1.4 Доступ к ведомому устройству по I²C) (pico_i2c_slave, platform_register_read_t, platform_register_write_t, i2c_slave_event, i2c_slave_init, read_register, write_register)
-2026-12-10 з4.1 Внешняя периферия микроконтроллера () ()
+2026-12-10 з4.1 Внешняя периферия микроконтроллера (п4.1.5 Доступ к ведомому устройству по SPI) (platform_spi_slave_reset, platform_spi_slave_selected, platform_spi_slave_receive, platform_spi_slave_reply, handle_spi_byte)
 

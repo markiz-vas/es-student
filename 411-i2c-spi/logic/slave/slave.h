@@ -3,8 +3,8 @@
 //Защита от повторного включения (англ. include guard) 
 #pragma once
 
-// // ради типа bool
-// #include <stdbool.h>
+// ради типа bool
+#include <stdbool.h>
 // // ради типа uintptr_t, uint32_t, uint16_t, uint8_t
 // #include <stdint.h>
 
@@ -19,3 +19,8 @@ enum {
 void slave_device_init(void);
 // вызывается на каждой итерации суперцикла, не ждёт
 void slave_device_handle(void);
+
+// Сменить переменную _Atomic uint8_t led_state, отвечающую за второй светодиод
+void slave_led_state_set(bool on);
+
+

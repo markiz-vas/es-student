@@ -19,6 +19,8 @@
 static void slave_core(void) {
     // Инициализация задач второго ядра
     slave_device_init();
+    // включить светодиод второй
+    slave_led_state_set(false);
 
     // Бесконечный цикл (Суперцикл) второго ядра
     while (1) {

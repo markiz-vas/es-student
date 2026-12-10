@@ -44,7 +44,14 @@
 #define SPI0_TX_PIN 3
 #define SPI0_RX_PIN 4
 #define SPI0_CSn_PIN 5
+#define SPI1_SCK_PIN 10
+#define SPI1_TX_PIN 11
+#define SPI1_RX_PIN 12
+#define SPI1_CSn_PIN 13
 #define SPI0_RX_PIN_2 16
+
+// добавьте константу SPI_SLAVE_CS = 13
+#define SPI_SLAVE_CS 13
 
 // Список пинов для протокола spi
 static const uint spi_cs_pins[PLATFORM_SPI_CS_COUNT] = {SPI0_RX_PIN_2, SPI0_CSn_PIN};
@@ -95,12 +102,12 @@ static void f_spi_init(void) {
         gpio_set_dir(pin, GPIO_OUT);    // Пин работает на выход
     }
 
-    spi_init(spi0, BUS_BAUD);   //инициализирует аппаратный блок I2C0
+    spi_init(spi0, BUS_BAUD);   //инициализирует аппаратный блок SPI0
     spi_set_format(spi0, 8, SPI_CPOL_1, SPI_CPHA_1, SPI_MSB_FIRST); // Настройка протокола
     gpio_set_function(SPI0_SCK_PIN, GPIO_FUNC_SPI); // SCK  // 2
     gpio_set_function(SPI0_TX_PIN, GPIO_FUNC_SPI);  // MOSI // 3
-    gpio_pull_down(4); // Свободный вход MISO подтянут к нулю
-    //gpio_pull_down(SPI0_RX_PIN); // То же самое, но проверку этот блок не проходит. ИДИОТЫ
+    gpio_pull_down(SPI0_RX_PIN); // Свободный вход MISO подтянут к нулю
+    //gpio_pull_down(4); // То же самое, но проверку этот блок не проходит. ИДИОТЫ
     gpio_set_function(SPI0_RX_PIN, GPIO_FUNC_SPI);  // MISO // 4
 
     /// ТЕОРИЯ ///
@@ -365,7 +372,51 @@ static void i2c_slave_event(i2c_inst_t *i2c, i2c_slave_event_t event) {
     // i2c_write_register - функция обратного вызова
     // i2c_read_register  - функция обратного вызова
 }
+/// TASK 4.1.4 /// i2c-slave /// END ///
 
+
+/// TASK 4.1.5 /// spi-slave /// BEGIN ///
+// Настроить очередь spi
+void platform_spi_slave_reset(void) {
+    spi_init(spi1, BUS_BAUD);
+    spi_set_format(spi1, 8, SPI_CPOL_1, SPI_CPHA_1, SPI_MSB_FIRST);
+    spi_set_slave(spi1, true);
+    // Первый принятый ведущим байт не содержит результата.
+    spi_get_hw(spi1)->dr = 0x00;
+}
+
+//Возвращает питание 13 выхода (1 - false, 0 - true)
+bool platform_spi_slave_selected(void) {
+    return !gpio_get(SPI_SLAVE_CS);
+}
+
+// Получить информацию по протоколу spi
+bool platform_spi_slave_receive(uint8_t *byte) {
+    // Если ничего не пришло (не прочиталось) то выход
+    if (!spi_is_readable(spi1)) return false;
+
+    // Возврат значения
+    if (byte) *byte = (uint8_t)spi_get_hw(spi1)->dr;
+    else return false; // ошибка
+
+    return true; // всё хорошо
+
+    /// ТЕОРИЯ ///
+    // spi_is_readable - Её задача — проверить, 
+    //  можно ли сейчас прочитать данные с SPI-устройства
+    // spi_get_hw - возвращает указатель на аппаратную структуру SPI 
+    //  для указанного логического экземпляра
+}
+
+// Ответить по протоколу spi
+void platform_spi_slave_reply(uint8_t byte) {
+    spi_get_hw(spi1)->dr = byte;
+}
+/// TASK 4.1.5 /// spi-slave /// END ///
+
+
+
+/// TASK 4.1.4 /// TASK 4.1.5 /// init-slave /// END ///
 // Инициализация ведомого устройства
 void platform_slave_init(uint8_t address, platform_register_read_t read_register,
                          platform_register_write_t write_register) {
@@ -393,7 +444,25 @@ void platform_slave_init(uint8_t address, platform_register_read_t read_register
     //  регистрирует свой обработчик и включает I2C1_IRQ на текущем ядре. 
     //  При прерывании SDK вызывает i2c_slave_event(). 
     //  После обработки ядро возвращается к суперциклу.
+
+
+    // Настроить очередь spi
+    platform_spi_slave_reset();
+
+    // Инициализация пинов CSn spi
+    gpio_init(SPI_SLAVE_CS);                // Инициализация пина 13
+    gpio_put(SPI_SLAVE_CS, 1);              // Подали питание на пин
+    gpio_set_dir(SPI_SLAVE_CS, GPIO_OUT);   // Пин работает на выход
+    gpio_pull_up(SPI_SLAVE_CS);           // Свободный вход CS подтянут к единице
+    gpio_set_function(SPI_SLAVE_CS, GPIO_FUNC_SPI);  // CS // 13
+
+    // Настройка SPI1
+    // spi_init(spi1, BUS_BAUD);   //инициализирует аппаратный блок SPI1 (в функции platform_spi_slave_reset)
+    // spi_set_format(spi1, 8, SPI_CPOL_1, SPI_CPHA_1, SPI_MSB_FIRST); // Настройка протокола
+    gpio_set_function(SPI1_SCK_PIN, GPIO_FUNC_SPI); // SCK  // 10
+    gpio_set_function(SPI1_TX_PIN, GPIO_FUNC_SPI);  // MOSI // 11
+    gpio_pull_down(SPI1_RX_PIN); // Свободный вход MISO подтянут к нулю
+    gpio_set_function(SPI1_RX_PIN, GPIO_FUNC_SPI);  // MISO // 12
+
 }
-/// TASK 4.1.4 /// i2c-slave /// END ///
-
-
+/// TASK 4.1.4 /// TASK 4.1.5 /// init-slave /// END ///

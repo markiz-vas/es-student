@@ -59,3 +59,14 @@ void platform_slave_init(uint8_t address, platform_register_read_t read_register
                          platform_register_write_t write_register);
 /// TASK 4.1.4 /// i2c-slave /// END ///
 
+
+/// TASK 4.1.5 /// spi-slave /// BEGIN ///
+// Настроить очередь spi
+void platform_spi_slave_reset(void);
+//Возвращает питание 13 выхода (1 - false, 0 - true)
+bool platform_spi_slave_selected(void);
+// Получить информацию по протоколу spi
+bool platform_spi_slave_receive(uint8_t *byte);
+// Ответить по протоколу spi
+void platform_spi_slave_reply(uint8_t byte);
+/// TASK 4.1.5 /// spi-slave /// END ///
