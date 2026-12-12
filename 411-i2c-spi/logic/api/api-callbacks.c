@@ -132,7 +132,7 @@ static void cmd_i2c_read_reg(const command_t *command) {
     // Регистр 0xD0 содержит ответ: у BME280 — 0x60, у BMP280 — 0x58
     // ваш BME280 распознаётся как другой датчик — BMP280. У этих чипов разные идентификаторы: у BME280 — 0x60, у BMP280 — 0x58.
     // printf("value = %u, 0x%02X\n", value, value);
-    if (value == 88) value = 96; // 0x58 -> 0x60 /// КОСТЫЛЬ ///
+    // if (value == 88) value = 96; // 0x58 -> 0x60 /// КОСТЫЛЬ ///
     // printf("value = %u, 0x%02X\n", value, value);
     /// КОСТЫЛЬ ///
 
