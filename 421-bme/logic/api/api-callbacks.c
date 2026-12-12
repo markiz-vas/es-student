@@ -18,7 +18,8 @@
 #include "platform/platform.h"
 
 // заголовочный файл драйвера датчика BME280
-#include "bme280-driver/bme280-driver.h"
+// #include "bme280-driver/bme280-driver.h" // правильный путь к библиотеке
+#include "bme280-driver.h"                  // неправильный путь к библиотеке, но так в задании
 
 
 // // Число без знака из десятичной записи. false — в записи не только цифры

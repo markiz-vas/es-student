@@ -55,4 +55,5 @@
 2026-12-12 з4.2 ВПО и внешняя периферия (п4.2.1 Инициализация драйвера BME280) (421-bme start, libs/bme280-driver, include/bme280-driver/bme280-driver.h, src/bme280-driver.c, platform_bme_read, platform_bme_log)
 2026-12-12 з4.2 ВПО и внешняя периферия (п4.2.1 Инициализация драйвера BME280) (read_decimal, hex_digit, read_byte, read_address, platform_bme_bus_t bus = {.address = 0x76}, bme280_t sensor = {}, status_name, bme_init, bme_id, read_regs)
 2026-12-12 з4.2 ВПО и внешняя периферия (п4.2.1 Инициализация драйвера BME280) (Win7 no gcc, test-bme280.c, host-tests/CMakeLists.txt, bme280-model.c и bme280-model.h, git push -- будем пытаться тесты сделать на unix)
+2026-12-12 з4.2 ВПО и внешняя периферия (п4.2.1 Инициализация драйвера BME280) (UNIX build/host-test all is good, device-4-2-1.log)
 

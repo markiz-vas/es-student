@@ -1,4 +1,4 @@
-#include "bme280-driver/bme280-driver.h"
+#include "bme280-driver.h"
 #include "host-tests/bme280-model.h"
 
 /* Проверки нужны и при сборке Release. */
