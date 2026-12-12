@@ -13,7 +13,7 @@ set(PICO_PLATFORM rp2040)
 include(pico_sdk_import.cmake)
 
 # Строка project — типовая, она задаёт имя проекта.
-project(421_bme)
+project(421_bme C CXX ASM)
 
 # PROJECT_NAME (англ. project name) — переменная CMake,
 # в которую попадает имя, объявленное командой project().
@@ -28,8 +28,17 @@ pico_sdk_init()
 # add_compile_options() отдаёт ключ всем целям проекта. # В задании п2.3.6 появятся библиотеки, и он достанется и им.
 add_compile_options(-Wall)
 
+# Команда создаёт макрос: #define PICO_STDIO_USB_STDOUT_TIMEOUT_US 10000
+add_compile_definitions(PICO_STDIO_USB_STDOUT_TIMEOUT_US=10000)
+## ТЕОРИЯ п4.2.1 ## 
+#   PICO_STDIO_USB_STDOUT_TIMEOUT_US ограничивает ожидание места в буфере вывода USB десятью миллисекундами. 
+#   Если терминал не читает строки, вывод не задержит суперцикл надолго.
+
 # libs лежит вне папки проекта: второй аргумент задаёт каталог сборки
-add_subdirectory(../libs ${CMAKE_BINARY_DIR}/libs)      # подключение папок библиотеки
+add_subdirectory(../libs ${CMAKE_BINARY_DIR}/libs)      # подключение папок библиотеки (../libs/CMakeLists.txt)
+# add_subdirectory(../libs/bme280-driver bme280-driver)   # подключение библиотеки драйвера датчика BME280 (можно удалять)
+
+
 
 ### PLATFORM ### START ###
 # Из чего собирать.
@@ -50,7 +59,7 @@ target_include_directories(platform PUBLIC
 # путь к заголовкам — папка проекта, platform подключает pico_stdlib как PRIVATE;
 target_link_libraries(platform PRIVATE
     pico_stdlib             # основная библиотека SDK
-    # hardware_i2c          # подключение библиотеки протокола i2c
+    hardware_i2c            # подключение библиотеки протокола i2c
     # hardware_spi          # подключение библиотеки протокола spi
     # pico_multicore        # подключение второго ядра (мультизадачность)
     # pico_i2c_slave        # подключение протокола i2c на ведомом устройстве
@@ -79,6 +88,7 @@ target_include_directories(logic PUBLIC
 target_link_libraries(logic 
     PUBLIC  stdio-text-protocol     # подключение библиотеки протокола (она нужна пользователям библиотеки, и те получают её вместе с библиотекой)
     PRIVATE platform                # подключение к пинам платы
+    PRIVATE bme280_driver           # подключение библиотеки драйвера датчика BME280
 )
 ## ТЕОРИЯ п4.1.1 ## stdio_text_protocol подключаем как PUBLIC, потому что заголовок api.h использует тип command_t
 ### LOGIC ### END ###
@@ -97,6 +107,9 @@ add_executable(${PROJECT_NAME}
 target_link_libraries(${PROJECT_NAME}
     # Библиотеки SDK
     pico_stdlib             # основная библиотека SDK  # если её отключить, то ошибка линковки
+
+    # Внешние библиотеки
+    # bme280_driver         # подключение библиотеки драйвера датчика BME280
      
     # Внутринние библиотеки проекта
     logic                   # логика всех задач

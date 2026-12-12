@@ -1,7 +1,7 @@
 // стандартного ввода-вывода — тот же, что в любой программе на C
 #include <stdio.h>
-// ради функции isdigit()
-#include <ctype.h>
+// // ради функции isdigit()
+// #include <ctype.h>
 // ради errno и ERANGE
 #include <errno.h>
 // ради strtoul
@@ -17,6 +17,8 @@
 // заголовочный файл Модуль работы с железом (gpio_, stdio_)
 #include "platform/platform.h"
 
+// заголовочный файл драйвера датчика BME280
+#include "bme280-driver/bme280-driver.h"
 
 
 // // Число без знака из десятичной записи. false — в записи не только цифры
@@ -57,21 +59,244 @@
 //     //  Обе проверки приходится делать самим.
 // }
 
-// Печатаем информацию о приборе и проекте (info)
-static void cmd_info(const command_t *command) {
-// Печать
-    printf("name: %s\n"   , FIRMWARE_NAME    );
-    printf("version: %s\n", FIRMWARE_VERSION );
-    printf("project: %s\n", FIRMWARE_PROJECT );
-    printf("repo: %s\n"   , FIRMWARE_REPO    );
-    printf("TASK: %s\n"   , TASK_INFO        );
+// Можно ли перевести текст в десятичное число (результат в value)
+static bool read_decimal(const char *text, uint32_t max, uint32_t *value) {
+    // Число не должно начинаться с "+" или "-"
+    if (*text == '+' || *text == '-') return false;
+
+    char *end;  // Сюда возвращается символ после числа
+    errno = 0;  // #include <errno.h> // Если число не поместилось в тип
+
+    // #include <stdlib.h> // Перевод в число
+    unsigned long result = strtoul(text, &end, 10);
+    // после числа остались символы или число не поместилось (больше max)
+    if (end == text || *end != '\0' || errno == ERANGE || result > max) return false;
+
+    // Приведение к типу число и возврат его
+    *value = (uint32_t)result;
+    // Это число, всё хорошо
+    return true;
+
+    /// ТЕОРИЯ ///
+    //  strtoul() принимает минус и молча превращает отрицательное число в большое положительное, поэтому знак проверяют заранее. 
+    //  end показывает, где закончилось число. 
+    //  Если за ним остались символы или число не поместилось в unsigned long, аргумент не принимается. 
 }
+
+
+
+
+// // Печатаем информацию о приборе и проекте (info)
+// static void cmd_info(const command_t *command) {
+// // Печать
+//     printf("name: %s\n"   , FIRMWARE_NAME    );
+//     printf("version: %s\n", FIRMWARE_VERSION );
+//     printf("project: %s\n", FIRMWARE_PROJECT );
+//     printf("repo: %s\n"   , FIRMWARE_REPO    );
+//     printf("TASK: %s\n"   , TASK_INFO        );
+// }
+
+
+/// TASK 4.1.1 /// i2c /// BEGIN ///
+// Перевод символа из 16-ричного числа в 10-е 
+static int hex_digit(char c) {
+    // Переводим символ из 16-ричного числа (char) в 10-е (int)
+    if (c >= '0' && c <= '9') return c - '0';       // Проверка и перевод
+    if (c >= 'A' && c <= 'F') return c - 'A' + 10;  // Проверка и перевод
+    return -1;  // Символ не является 16-ричное число
+}
+
+// Разбор строки (text) и перевод из 16-ричного числа формата "0xFF" в 10-е [0..255]
+static bool read_byte(const char *text, uint8_t *byte) {
+    // Проверка на корректность ссылок
+    if (text == NULL) return false; // ошибка
+    if (byte == NULL) return false; // ошибка
+
+    // Проверка формата строки
+    if (strlen(text) != 4 || text[0] != '0' || text[1] != 'x') {
+        return false; // ошибка
+    }
+
+    // Перевод 3 и 4 символов строки text в десятиричное число
+    int high = hex_digit(text[2]);
+    int low  = hex_digit(text[3]);
+    // Проверка на корректность перевода
+    if (high < 0 || low < 0) return false; // ошибка
+
+    // Собираем десятиричное число [0..255]
+    *byte = (uint8_t)(high * 16 + low);
+    return true; // успех
+}
+
+// Переводим поданных текс (text) адреса в 10-е число [0..255], которое записываем в address
+static bool read_address(const char *text, uint8_t *address) {
+    // Проверка на корректность ссылок
+    if (text    == NULL) return false; // ошибка
+    if (address == NULL) return false; // ошибка
+
+    // Адреса от 0x08 до 0x77 доступны для обычных устройств. 
+    // Остальные значения зарезервированы
+    return read_byte(text, address) && *address >= 0x76 && *address <= 0x77;
+}
+/// TASK 4.1.1 /// i2c /// END ///
+
+
+/// TASK 4.2.1 /// bme-read /// BEGIN ///
+// Экземпляр датчика BME280 в api-callbacks.c
+static platform_bme_bus_t bus = {.address = 0x76};
+static bme280_t sensor = {
+    .interface = &bus,          // адрес датчика по протоколу i2c
+    .read = platform_bme_read,  // функция чтения (обратный вызов)
+    .log = platform_bme_log,    // функция лога (обратный вызов)
+};
+
+// Переводит статус в текст
+static const char *status_name(bme280_status_t status) {
+    static const char *const names[] = {
+        [BME280_OK]             = "BME280_OK",
+        [BME280_BAD_ARGUMENT]   = "BME280_BAD_ARGUMENT",
+        [BME280_IO_ERROR]       = "BME280_IO_ERROR",
+        [BME280_WRONG_DEVICE]   = "BME280_WRONG_DEVICE",
+        [BME280_TIMEOUT]        = "BME280_TIMEOUT",
+        [BME280_UNIMPLEMENTED]  = "BME280_UNIMPLEMENTED",
+        [BME280_NOT_INITIALIZED]= "BME280_NOT_INITIALIZED",
+    };
+    return names[status];
+
+    /// ТЕОРИЯ ///
+    // В status_name() каждый элемент массива стоит на месте своего статуса, 
+    //  поэтому порядок строк не зависит от порядка в перечислении.
+}
+
+// Инициализация датчика BME280 по протоколу i2c и адресу [address], по умолчанию 0x76
+static void bme_init(const command_t *command) {
+    // без аргументов взять адрес из bus.address: после запуска там 0x76,
+    // а после команды с явным адресом — последний сохранённый адрес
+    // при одном аргументе разобрать его через read_byte() и проверить, что это 0x76 или 0x77
+    // если аргументов больше одного, разбор не удался или указан другой адрес,
+    // напечатать BME280_BAD_ARGUMENT и выйти
+    // сохранить адрес в bus.address
+    // вызвать bme280_init() и напечатать имя статуса
+
+    // Статус результата
+    bme280_status_t status = BME280_BAD_ARGUMENT;
+
+    // Если аргументов больше одного - ошибка
+    if (command->argc > 2) {
+        printf("%s\n", status_name(status));
+        // platform_led_2_set(false);
+        return; // ошибка
+    } 
+
+    // Если нет аргументов (argc == 1), то адрес bus.address = 0x76
+    // Если есть аргумент [address], то после его проверки bus.address = read_address()
+    if (command->argc == 2) {
+        // Значения адреса
+        uint8_t address = 0;
+        // Проверка на корректность значения адреса [0x76 или 0x77]
+        if (!read_address(command->argv[0], &address)) {
+            printf("%s\n", status_name(status));
+            // platform_led_2_set(false);
+            return; // ошибка
+        }
+        // Сохраняем адрес
+        bus.address = address;
+    } 
+
+    // test
+    //printf("bme: addr 0x%02X\n", bus.address);
+
+    // Инициализация драйвера i2c для BME280
+    status = bme280_init(&sensor);
+
+    // Индикация успешного подключения драйвера
+    if (status == BME280_OK) platform_led_2_set(true);
+    else                     platform_led_2_set(false);
+
+    // Вывод статуса
+    printf("%s\n", status_name(status));
+}
+
+
+static void bme_id(const command_t *command) {
+    // без аргументов напечатать статус bme280_check_id(), иначе BME280_BAD_ARGUMENT
+
+    // Статус результата
+    bme280_status_t status = BME280_BAD_ARGUMENT;
+
+    // Если нет аргументов
+    if (command->argc == 1) {
+        // Проверка id
+        status = bme280_check_id(&sensor);
+    }
+
+    // Вывод статуса
+    printf("%s\n", status_name(status));
+}
+
+static void read_regs(const command_t *command) {
+    // разобрать номер регистра через read_byte(), число байтов length через read_decimal()
+    // с пределом 256 - reg, нулевое число байтов не принимать
+    // вызвать bme280_read_reg(&sensor, reg, buffer, length) и напечатать имя статуса без перевода строки
+    // при BME280_OK напечатать каждый байт через " 0x%02X"
+
+    // Максимальное количество байт в буфере
+    #define MAX_BUFFER 256
+
+    // Статус результата
+    bme280_status_t status = BME280_BAD_ARGUMENT;
+
+    // Обязательные аргументы <register> <count> 
+    uint8_t  reg   = 0; // Номер первого регистра BME280.
+    uint32_t count = 0; // count Число байтов для чтения, от 1 до (0x100 - reg)
+
+    // Если аргументов не равно 2
+    if (command->argc != 3) {
+        printf("%s\n", status_name(status));
+        return; // ошибка
+    } 
+
+    // Читаем номер регистра
+    if (!read_byte(command->argv[0], &reg)) {
+        printf("%s\n", status_name(status));
+        return; // ошибка
+    }
+
+    // Читаем количество байт (если не число или count == 0  --  то ошибка)
+    if (!read_decimal(command->argv[1], MAX_BUFFER-reg, &count) || count == 0) {
+        printf("%s\n", status_name(status));
+        return; // ошибка
+    }
+
+    // Буфер обмена
+    uint8_t buffer[MAX_BUFFER];
+
+    // Чтение значений в буфер
+    status = bme280_read_reg(&sensor, reg, buffer, count);
+
+    // Печать статуса (без перевода строки)
+    printf("%s", status_name(status));
+
+    // Если буфер заполнен, то напечатать каждый байт через " 0x%02X"
+    if (status == BME280_OK) {
+        // Цикл по буферу
+        for (uint8_t i = 0; i < count; i++) 
+            printf(" 0x%02X", buffer[i]);
+    }//BME280_OK
+
+    // Печать перевод строки
+    puts("");
+}
+/// TASK 4.2.1 /// bme-read /// END ///
 
 
 // Массив команд для декодирования COM-порта
 const api_command_t api_commands[] = {
     // "имя команды"    , "описание команды (латиница!)"            , функция-обратный вызов},  // Описание команды (кирилица!)
-    {"info"             , "device passport [device, firmware, all]" , cmd_info              },  // Паспорт устройства (2-й аргумент - паспорт проекта)
+    // {"info"          , "device passport [device, firmware, all]" , cmd_info              },  // Паспорт устройства (2-й аргумент - паспорт проекта)
+    {"bme_init"         , "[address]"                               , bme_init              },  // Инициализация датчика BME280 по протоколу i2c и адресу [address], по умолчанию 0x76
+    {"bme_id"           , "check chip ID"                           , bme_id                },  // Проверка ID датчика (должен быть 0x60)
+    {"read_regs"        , "<register> <count>"                      , read_regs             },  // Прочитать байты из регистра <register> в количестве <count>
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)

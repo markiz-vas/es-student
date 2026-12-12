@@ -4,3 +4,4 @@ add_subdirectory(logging)               # подключение папки жу
 add_subdirectory(stdio-text-protocol)   # подключение папки протокола
 add_subdirectory(systime)               # подключение папки работы со временем
 add_subdirectory(profiling)             # подключение папки профилирования
+add_subdirectory(bme280-driver)         # подключение папки драйвера BME280

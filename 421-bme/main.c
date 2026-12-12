@@ -19,8 +19,9 @@ int main()
     // pico_enable_stdio_usb (${PROJECT_NAME} 1) // CMakeLists.txt
     // pico_enable_stdio_uart(${PROJECT_NAME} 0) // CMakeLists.txt
     // запускает стандартный ввод-вывод и настраивает выводы (теперь только здесь) // platform.h //
-    // platform_init();     // п2.1.1 //
-    platform_master_init(); // п4.1.1 //
+    // platform_init();         // п2.1.1 //
+    // platform_master_init();  // п4.1.1 //
+    platform_init();            // п4.2.1 //
 
     // ТЕОРИЯ //
     // Обратите внимание, что канал включается целиком, в обе стороны сразу:
@@ -31,8 +32,10 @@ int main()
     // ведь и print_f() на месте, и канал формально существует,
     // просто он не попал в образ или не был включён.
 
-    // Включить светодиод (на первом ядре)
+    // Включить светодиод 1
     platform_led_set(true);
+    // Включить светодиод 2
+    platform_led_2_set(false);
 
     // text-protocol //
     // Инициализация протокола через usb
