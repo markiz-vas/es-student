@@ -8,6 +8,8 @@
 #include <stdlib.h>
 // для работы со строками, strcmp() и memset()
 #include <string.h>
+// Для печати uint32_t через макрос PRIu32
+#include <inttypes.h>
 
 // заголовочный файл паспорта прошивки
 #include "firmware.h" 
@@ -21,6 +23,34 @@
 // #include "bme280-driver/bme280-driver.h" // правильный путь к библиотеке
 #include "bme280-driver.h"                  // неправильный путь к библиотеке, но так в задании
 
+
+// Экземпляр датчика BME280 в api-callbacks.c
+static platform_bme_bus_t bus = {.address = 0x76};
+static bme280_t sensor = {
+    .interface = &bus,              // адрес датчика по протоколу i2c
+    .read = platform_bme_read,      // функция чтения (обратный вызов)
+    .log = platform_bme_log,        // функция лога (обратный вызов)
+    .write = platform_bme_write,    // функция записи (обратный вызов)
+    .time_us = platform_time_us     // функция времени (обратный вызов)
+};
+
+// Переводит статус в текст
+static const char *status_name(bme280_status_t status) {
+    static const char *const names[] = {
+        [BME280_OK]             = "BME280_OK",
+        [BME280_BAD_ARGUMENT]   = "BME280_BAD_ARGUMENT",
+        [BME280_IO_ERROR]       = "BME280_IO_ERROR",
+        [BME280_WRONG_DEVICE]   = "BME280_WRONG_DEVICE",
+        [BME280_TIMEOUT]        = "BME280_TIMEOUT",
+        [BME280_UNIMPLEMENTED]  = "BME280_UNIMPLEMENTED",
+        [BME280_NOT_INITIALIZED]= "BME280_NOT_INITIALIZED",
+    };
+    return names[status];
+
+    /// ТЕОРИЯ ///
+    // В status_name() каждый элемент массива стоит на месте своего статуса, 
+    //  поэтому порядок строк не зависит от порядка в перечислении.
+}
 
 // // Число без знака из десятичной записи. false — в записи не только цифры
 // // или число не помещается в uint32_t.
@@ -143,32 +173,6 @@ static bool read_address(const char *text, uint8_t *address) {
 
 
 /// TASK 4.2.1 /// bme-read /// BEGIN ///
-// Экземпляр датчика BME280 в api-callbacks.c
-static platform_bme_bus_t bus = {.address = 0x76};
-static bme280_t sensor = {
-    .interface = &bus,          // адрес датчика по протоколу i2c
-    .read = platform_bme_read,  // функция чтения (обратный вызов)
-    .log = platform_bme_log,    // функция лога (обратный вызов)
-};
-
-// Переводит статус в текст
-static const char *status_name(bme280_status_t status) {
-    static const char *const names[] = {
-        [BME280_OK]             = "BME280_OK",
-        [BME280_BAD_ARGUMENT]   = "BME280_BAD_ARGUMENT",
-        [BME280_IO_ERROR]       = "BME280_IO_ERROR",
-        [BME280_WRONG_DEVICE]   = "BME280_WRONG_DEVICE",
-        [BME280_TIMEOUT]        = "BME280_TIMEOUT",
-        [BME280_UNIMPLEMENTED]  = "BME280_UNIMPLEMENTED",
-        [BME280_NOT_INITIALIZED]= "BME280_NOT_INITIALIZED",
-    };
-    return names[status];
-
-    /// ТЕОРИЯ ///
-    // В status_name() каждый элемент массива стоит на месте своего статуса, 
-    //  поэтому порядок строк не зависит от порядка в перечислении.
-}
-
 // Инициализация датчика BME280 по протоколу i2c и адресу [address], по умолчанию 0x76
 static void bme_init(const command_t *command) {
     // без аргументов взять адрес из bus.address: после запуска там 0x76,
@@ -211,8 +215,12 @@ static void bme_init(const command_t *command) {
     status = bme280_init(&sensor);
 
     // Индикация успешного подключения драйвера
-    if (status == BME280_OK) platform_led_2_set(true);
-    else                     platform_led_2_set(false);
+    // if (status == BME280_OK) platform_led_2_set(true);
+    // else                     platform_led_2_set(false);
+
+    // Индикация _init и ready
+    platform_led_2_set(sensor._init);
+    platform_led_set  (sensor.ready);
 
     // Вывод статуса
     printf("%s\n", status_name(status));
@@ -229,7 +237,12 @@ static void bme_id(const command_t *command) {
     if (command->argc == 1) {
         // Проверка id
         status = bme280_check_id(&sensor);
+
+        // Индикация _init и ready
+        platform_led_2_set(sensor._init);
+        platform_led_set  (sensor.ready);
     }
+
 
     // Вывод статуса
     printf("%s\n", status_name(status));
@@ -275,6 +288,10 @@ static void read_regs(const command_t *command) {
     // Чтение значений в буфер
     status = bme280_read_reg(&sensor, reg, buffer, count);
 
+    // Индикация _init и ready
+    platform_led_2_set(sensor._init);
+    platform_led_set  (sensor.ready);
+
     // Печать статуса (без перевода строки)
     printf("%s", status_name(status));
 
@@ -291,6 +308,90 @@ static void read_regs(const command_t *command) {
 /// TASK 4.2.1 /// bme-read /// END ///
 
 
+/// TASK 4.2.2 /// bme-write /// BEGIN ///
+// Записать один байт <value> в регистр <register>
+static void write_reg(const command_t *command) {
+    // принять ровно два аргумента — номер регистра и значение
+    // разобрать оба через read_byte(), при ошибке напечатать BME280_BAD_ARGUMENT и выйти
+    // напечатать имя статуса bme280_write_reg()
+
+    // Статус результата
+    bme280_status_t status = BME280_BAD_ARGUMENT;
+
+    // Обязательные аргументы <register> <value> 
+    uint8_t reg   = 0; // Номер первого регистра BME280.
+    uint8_t value = 0; // Значение, записываемое в регист
+
+    // Если аргументов не равно 2
+    if (command->argc != 3) {
+        printf("%s\n", status_name(status));
+        return; // ошибка
+    } 
+
+    // Читаем номер регистра
+    if (!read_byte(command->argv[0], &reg)) {
+        printf("%s\n", status_name(status));
+        return; // ошибка
+    }
+
+    // Читаем значение value
+    if (!read_byte(command->argv[1], &value)) {
+        printf("%s\n", status_name(status));
+        return; // ошибка
+    }
+
+    // Чтение значений в буфер
+    status = bme280_write_reg(&sensor, reg, value);
+
+    // Индикация _init и ready
+    platform_led_2_set(sensor._init);
+    platform_led_set  (sensor.ready);
+
+    // Печать статуса
+    printf("%s\n", status_name(status));
+}
+
+// Измеряет температура, давление, влажность в кодах АЦП
+static void bme_raw(const command_t *command) {
+    // без аргументов вызвать bme280_measure_raw(), иначе BME280_BAD_ARGUMENT
+    // напечатать имя статуса, при BME280_OK три отсчёта через пробел
+    // в порядке температура, давление, влажность
+    
+    // Структура с данными
+    bme280_raw_t raw;
+
+    // Статус результата
+    bme280_status_t status = BME280_BAD_ARGUMENT;
+
+    // Если нет аргументов
+    if (command->argc == 1) {
+        // Измерение в кодах АЦП
+        status = bme280_measure_raw(&sensor, &raw);
+
+        // Индикация _init и ready
+        platform_led_2_set(sensor._init);
+        platform_led_set  (sensor.ready);
+    }
+
+    // Вывод статуса (без перевода строки)
+    printf("%s", status_name(status));
+
+    // Проверка на корректные значения
+    if (status == BME280_OK) {
+        // температура, давление, влажность
+        printf(" %" PRIu32, raw.temperature );
+        printf(" %" PRIu32, raw.pressure    );
+        printf(" %" PRIu16, raw.humidity    );
+    }//BME280_OK
+
+    // Печать перевод строки
+    puts("");
+}
+
+/// TASK 4.2.2 /// bme-write /// END ///
+
+
+
 // Массив команд для декодирования COM-порта
 const api_command_t api_commands[] = {
     // "имя команды"    , "описание команды (латиница!)"            , функция-обратный вызов},  // Описание команды (кирилица!)
@@ -298,6 +399,8 @@ const api_command_t api_commands[] = {
     {"bme_init"         , "[address]"                               , bme_init              },  // Инициализация датчика BME280 по протоколу i2c и адресу [address], по умолчанию 0x76
     {"bme_id"           , "check chip ID"                           , bme_id                },  // Проверка ID датчика (должен быть 0x60)
     {"read_regs"        , "<register> <count>"                      , read_regs             },  // Прочитать байты из регистра <register> в количестве <count>
+    {"write_reg"        , "<register> <value>"                      , write_reg             },  // Записать один байт <value> в регистр <register>
+    {"bme_raw"          , "raw T, P and H"                          , bme_raw               },  // Измеряет температура, давление, влажность в кодах АЦП
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)

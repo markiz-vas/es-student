@@ -33,3 +33,11 @@ bool platform_bme_read(void *interface, uint8_t reg, uint8_t *buffer, size_t len
 // Вывести сообщение за ограниченное время.
 void platform_bme_log(void *interface, const char *message);
 /// TASK 4.2.1 /// bme-read /// END ///
+
+
+/// TASK 4.2.2 /// bme-write /// BEGIN ///
+// Записать данные (data) размером (size) в регистр (reg)
+bool platform_bme_write(void *interface, uint8_t reg, const uint8_t *data, size_t size);
+// Монотонные часы платформы в микросекундах
+uint64_t platform_time_us(void *interface);
+/// TASK 4.2.2 /// bme-write /// END ///

@@ -11,6 +11,8 @@
 
 // стандартного ввода-вывода — тот же, что в любой программе на C
 #include <stdio.h>
+// ради memcpy()
+#include <string.h>
 
 
 // Pico W devices use a GPIO on the WIFI chip for the LED,
@@ -110,7 +112,7 @@ void platform_led_2_set(bool on) {
 /// TASK 4.2.1 /// bme-read /// BEGIN ///
 // Прочитать регистр или блок.
 bool platform_bme_read(void *interface, uint8_t reg, uint8_t *buffer, size_t length) {
-    // Структура с интерфейсом шины (bus)
+    // Структура с интерфейсом шины (bus.address)
     const platform_bme_bus_t *bus = interface;
     // Расчет метки времени, которая будет через I2C_TIMEOUT_US
     absolute_time_t deadline = make_timeout_time_us(I2C_TIMEOUT_US);
@@ -156,3 +158,68 @@ void platform_bme_log(void *interface, const char *message) {
     puts(message);      // puts() сама добавляет перевод строки
 }
 /// TASK 4.2.1 /// bme-read /// END ///
+
+
+/// TASK 4.2.2 /// bme-write /// BEGIN ///
+// Записать данные (data) размером (size) в регистр (reg)
+bool platform_bme_write(void *interface, uint8_t reg, const uint8_t *data, size_t size) {
+    // Структура с интерфейсом шины (bus.address)
+    const platform_bme_bus_t *bus = interface;
+    // Размер буфера (reg + 256)
+    uint8_t bytes[257];
+    // Размер для записи от 1 до 256
+    if (size == 0 || size > sizeof bytes - 1) return false;
+
+    // По нулевому адресу буфера находится номер регистра
+    bytes[0] = reg;
+    // копирует определённое количество байт из одной области памяти в другую
+    memcpy(bytes + 1, data, size);
+
+    // Запись по протоколу i2c, ограниченную по времени. true - весь буфер успешно передан
+    return i2c_write_timeout_us(i2c0, bus->address, bytes, size + 1, false, I2C_TIMEOUT_US) == (int)(size + 1);
+
+    /// ТЕОРИЯ ///                                
+    // Функция i2c_write_timeout_us в Raspberry Pi Pico — 
+    //  это инструмент для записи данных на устройство по интерфейсу I2C 
+    //  с возможностью задать таймаут (ограничение по времени).
+    // Важный нюанс: таймаут, заданный в timeout_us, делится на количество байтов (len), 
+    //  и для каждого отдельного байта устанавливается свой таймаут. 
+    //  Если передача какого-либо байта не укладывается в отведённое время, функция сразу вернёт ошибку.
+
+    // int res = i2c_write_timeout_us(i2c_inst_t *i2c, uint8_t addr, uint8_t *src, 
+    //                                size_t len, bool nostop, uint timeout_us);
+    // Параметры:
+    //  i2c — указатель на экземпляр I2C (обычно i2c0 или i2c1).
+    //  addr — 7-битный адрес устройства, куда производится запись.
+    //  src — указатель на данные, которые нужно отправить.
+    //  len — длина данных в байтах.
+    //  nostop — если true, мастер не генерирует стоп-сигнал в конце передачи, удерживая шину. 
+    //      Следующий обмен начнётся с повторного старта (restart).
+    //  timeout_us — максимальное время ожидания завершения транзакции в микросекундах.
+    //  res - Возвращаемое значение:
+    //      Количество успешно записанных байтов.
+    //      PICO_ERROR_GENERIC — если адрес не был подтверждён (устройство отсутствует).
+    //      PICO_ERROR_TIMEOUT — если произошёл таймаут.
+
+    /// ТЕОРИЯ /// п4.1.1 ///
+    //  При записи номер регистра и значение уходят за одно обращение. 
+    //  При чтении nostop = true оставляет шину занятой после передачи номера. 
+    //  Следующий вызов начинает чтение с повторного START и заканчивает его через STOP
+
+    /// ТЕОРИЯ /// п4.2.2 ///
+    //  Запись передаёт номер регистра и байты данных за одно обращение. 
+}
+
+// Монотонные часы платформы в микросекундах
+uint64_t platform_time_us(void *interface) {
+    (void)interface;        // не использует interface
+    return time_us_64();    // Возвращает монотонное время в микросекундах
+
+    /// ТЕОРИЯ /// п4.2.2 ///
+    //  Часы дают драйверу время в микросекундах, по ним он ограничивает ожидание.
+}
+/// TASK 4.2.2 /// bme-write /// END ///
+
+
+
+

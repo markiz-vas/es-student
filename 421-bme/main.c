@@ -2,14 +2,17 @@
 // #include <stdio.h>
 // // для работы со строками, strcmp()
 // #include <string.h>
+
 // заголовочный файл Модуль работы с железом (gpio_, stdio_)
 #include "platform/platform.h"
-// // заголовочный файл паспорта прошивки
-// #include "firmware.h"               // firmware в корне проекта
 // заголовочный файл протокола обмена текстовыми командами
 #include "stdio-text-protocol/stdio-text-protocol.h"
 // заголовочный файл протокола api
 #include "api/api.h"
+
+// // заголовочный файл паспорта прошивки
+// #include "firmware.h"               // firmware в корне проекта
+
 
 
 
