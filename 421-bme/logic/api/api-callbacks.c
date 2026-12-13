@@ -446,6 +446,9 @@ static void measure(const command_t *command) {
 /// TASK 4.2.3 /// bme-measure /// END ///
 
 
+/// TASK 4.2.4 /// bme-tm /// BEGIN ///
+
+/// TASK 4.2.4 /// bme-tm /// END ///
 
 
 // Массив команд для декодирования COM-порта

@@ -221,5 +221,7 @@ uint64_t platform_time_us(void *interface) {
 /// TASK 4.2.2 /// bme-write /// END ///
 
 
+/// TASK 4.2.4 /// bme-tm /// BEGIN ///
 
+/// TASK 4.2.4 /// bme-tm /// END ///
 

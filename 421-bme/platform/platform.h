@@ -41,3 +41,8 @@ bool platform_bme_write(void *interface, uint8_t reg, const uint8_t *data, size_
 // Монотонные часы платформы в микросекундах
 uint64_t platform_time_us(void *interface);
 /// TASK 4.2.2 /// bme-write /// END ///
+
+
+/// TASK 4.2.4 /// bme-tm /// BEGIN ///
+
+/// TASK 4.2.4 /// bme-tm /// END ///
