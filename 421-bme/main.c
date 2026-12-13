@@ -13,6 +13,8 @@
 // // заголовочный файл паспорта прошивки
 // #include "firmware.h"               // firmware в корне проекта
 
+// ради функции void logic_handle(void);
+#include "logic.h"
 
 
 
@@ -59,5 +61,8 @@ int main()
             api_handle(command);
         }
         //if (command == NULL) continue;
+
+        // Функция для суперцикла, чтобы запустить телеметрию измерений
+        logic_handle();
     }// Суперцикл
 }
