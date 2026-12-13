@@ -387,8 +387,64 @@ static void bme_raw(const command_t *command) {
     // Печать перевод строки
     puts("");
 }
-
 /// TASK 4.2.2 /// bme-write /// END ///
+
+
+/// TASK 4.2.3 /// bme-measure /// END ///
+// Печать строки с результатами измерения в привычных нам значениях
+static void print_sample(bme280_status_t status, const bme280_sample_t *sample) {
+    // Печать статуса (без перевода)
+    printf("%s", status_name(status));
+
+    // Проверка на корректные значения
+    if (status == BME280_OK) {
+        // Получаем значение температуры
+        int32_t t = sample->temperature_centi_c;
+        uint32_t magnitude = (uint32_t)(t < 0 ? -(int64_t)t : t);
+        // Получаем значение давления
+        uint32_t p = sample->pressure_pa;
+        // Получаем значение влажности
+        uint32_t h = sample->humidity_milli_pct;
+
+        // Печать показателей
+        printf(" %s%" PRIu32 ".%02" PRIu32 " °C, %" PRIu32 " Pa, %" PRIu32 ".%03" PRIu32 " %%RH",
+               t < 0 ? "-" : "", magnitude / 100, magnitude % 100, p, h / 1000, h % 1000);
+
+        /// ТЕОРИЯ п4.2.3 ///
+        //  Знак температуры печатается отдельно, а делится модуль значения. 
+        //  Иначе при температуре от −1 до 0 °C целая часть станет нулём и минус потеряется.
+    }
+
+    // Печать перевод строки
+    puts("");
+}
+
+// Измеряет температура, давление, влажность в Цельсиях, Паскалях, % влажности
+static void measure(const command_t *command) {
+    // без аргументов вызвать bme280_measure(), иначе BME280_BAD_ARGUMENT
+    // напечатать результат через print_sample()
+
+    // Структура с данными
+    bme280_sample_t sample;
+
+    // Статус результата
+    bme280_status_t status = BME280_BAD_ARGUMENT;
+
+    // Если нет аргументов
+    if (command->argc == 1) {
+        // Измерение в кодах АЦП
+        status = bme280_measure(&sensor, &sample);
+
+        // Индикация _init и ready
+        platform_led_2_set(sensor._init);
+        platform_led_set  (sensor.ready);
+    }
+
+    // Печать результата
+    print_sample(status, &sample);
+}
+/// TASK 4.2.3 /// bme-measure /// END ///
+
 
 
 
@@ -401,6 +457,7 @@ const api_command_t api_commands[] = {
     {"read_regs"        , "<register> <count>"                      , read_regs             },  // Прочитать байты из регистра <register> в количестве <count>
     {"write_reg"        , "<register> <value>"                      , write_reg             },  // Записать один байт <value> в регистр <register>
     {"bme_raw"          , "raw T, P and H"                          , bme_raw               },  // Измеряет температура, давление, влажность в кодах АЦП
+    {"measure"          , "T, P and H"                              , measure               },  // Измеряет температура, давление, влажность в Цельсиях, Паскалях, % влажности
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)

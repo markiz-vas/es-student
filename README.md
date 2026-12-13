@@ -57,5 +57,6 @@
 2026-12-12 з4.2 ВПО и внешняя периферия (п4.2.1 Инициализация драйвера BME280) (Win7 no gcc, test-bme280.c, host-tests/CMakeLists.txt, bme280-model.c и bme280-model.h, git push -- будем пытаться тесты сделать на unix)
 2026-12-12 з4.2 ВПО и внешняя периферия (п4.2.1 Инициализация драйвера BME280) (UNIX build/host-test all is good, device-4-2-1.log)
 2026-12-12 з4.2 ВПО и внешняя периферия (п4.2.2 Однократное измерение BME280) (sensor->ready, bme280_write_reg, read_adc20, bme280_measure_raw, platform_bme_write, platform_time_us, write_reg, bme_raw)
+2026-12-13 з4.2 ВПО и внешняя периферия (п4.2.3 Измерения BME280 в физических величинах) (measure, bme280_measure, read_calibration, compensate_temperature, compensate_pressure, compensate_humidity, print_sample)
 
 

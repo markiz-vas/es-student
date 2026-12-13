@@ -93,12 +93,12 @@ typedef struct bme280_calibration bme280_calibration_t;
  *  Все вызовы к экземпляру выполняются последовательно. */
 struct bme280 {
     /** Передаётся без изменений каждой функции платформы. */
-    void *interface;
-    bme280_read_fn read;
-    bme280_write_fn write;
-    bme280_time_us_fn time_us;
+    void               *interface;
+    bme280_read_fn      read;
+    bme280_write_fn     write;
+    bme280_time_us_fn   time_us;
     /** При NULL драйвер пропускает вывод диагностики. */
-    bme280_log_fn log;
+    bme280_log_fn       log;
 
     /** Служебные поля. После создания их заполняет только драйвер. */
     bool _init;  /**< Последняя init завершилась успешно. */

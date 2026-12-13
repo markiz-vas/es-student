@@ -3,12 +3,12 @@
 
 // Название модуля и его версия
 #define FIRMWARE_NAME "es-bme280"
-#define FIRMWARE_VERSION "4.2.2"
+#define FIRMWARE_VERSION "4.2.3"
 
 // Информация о проекте
 #define FIRMWARE_PROJECT "421-bme"
 #define FIRMWARE_REPO "https://github.com/markiz-vas/es-student"
-#define TASK_INFO "п4.2.2 Однократное измерение BME280"
+#define TASK_INFO "п4.2.3 Измерения BME280 в физических величинах"
 
 // тип со сведениями о проекте: Имя, сайт, задание, время и др.
 typedef struct
