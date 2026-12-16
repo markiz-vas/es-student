@@ -1,7 +1,7 @@
 // заголовочный файл протокола api
-#include "api.h"
+#include "api/api.h"
 // заголовочный файл протокола команд
-#include "api-commands.h"
+#include "api/api-commands.h"
 
 // стандартного ввода-вывода — тот же, что в любой программе на C
 #include <stdio.h>

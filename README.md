@@ -59,5 +59,5 @@
 2026-12-12 з4.2 ВПО и внешняя периферия (п4.2.2 Однократное измерение BME280) (sensor->ready, bme280_write_reg, read_adc20, bme280_measure_raw, platform_bme_write, platform_time_us, write_reg, bme_raw)
 2026-12-13 з4.2 ВПО и внешняя периферия (п4.2.3 Измерения BME280 в физических величинах) (measure, bme280_measure, read_calibration, compensate_temperature, compensate_pressure, compensate_humidity, print_sample)
 2026-12-13 з4.2 ВПО и внешняя периферия (п4.2.4 Телеметрия BME280) (tm_start, bme_tm <period_ms>, telemetry_needs_init, logic_handle, logic.h)
-2026-12-13 з4.3 Уровни абстракции во встраиваемых системах (п4.3.1 Подключение ILI9341) ()
+2026-12-13 з4.3 Уровни абстракции во встраиваемых системах (п4.3.1 Подключение ILI9341) (папки проекта 431-display, project 431_display, led GPI0, ili9341-bus.c и другую херню, которую я не понял, толко взял готовый код.)
 

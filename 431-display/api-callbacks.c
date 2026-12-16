@@ -23,7 +23,7 @@ bool api_init(void *context)
 
 static void version_command(const command_t *command)
 {
-    if (command->argc != 1)
+    if (command->argc != 0)
     {
         puts("ERR_ARGS");
         return;
@@ -34,7 +34,7 @@ static void version_command(const command_t *command)
 
 static void test_bus_command(const command_t *command)
 {
-    if (command->argc != 1)
+    if (command->argc != 0)
     {
         puts("ERR_ARGS");
         return;
@@ -51,7 +51,7 @@ static void test_bus_command(const command_t *command)
 
 static void read_id_command(const command_t *command)
 {
-    if (command->argc != 1)
+    if (command->argc != 0)
     {
         puts("ERR_ARGS");
         return;

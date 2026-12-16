@@ -2,8 +2,8 @@
 cmake_minimum_required(VERSION 3.15)
 
 # Строка project — типовая, она задаёт имя проекта.
-project(stdio-text-protocol)
-# stdio-text-protocol # подключение библиотеки паспорта прошивки
+# project(stdio-text-protocol)  # раньше было так
+project(stdio_text_protocol)
 
 # PROJECT_NAME (англ. project name) — переменная CMake,
 # в которую попадает имя, объявленное командой project().
