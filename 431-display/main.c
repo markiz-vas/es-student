@@ -7,6 +7,8 @@
 // заголовочный файл протокольного уровня
 #include "middleware/middleware.h"
 
+#include "ui/ui.h"
+
 int main(void) {
     // подготовить стандартный ввод-вывод по каналам, включённым в CMake
     // pico_enable_stdio_usb (${PROJECT_NAME} 1) // CMakeLists.txt
@@ -39,9 +41,16 @@ int main(void) {
     //  В api-parser/ разбираются аргументы команд, 
     //  а в api-callbacks.c находятся обработчики диагностики и подсветки.
 
+    // Рисуем полосы на экране
+    ui_bands(&middleware->display);
+    /// ТЕОРИЯ /// п4.3.1 ///
+    // После вывода полос api_init получает тот же объект внутри middleware.
+
+    // Инициализация протокольного интерфейса текстового протокола
+    api_init(middleware); 
+    
     // text-protocol //
     // Инициализация протокола через usb
-    api_init(middleware); 
     stdio_text_protocol_init();
 
     // Включить светодиод 1

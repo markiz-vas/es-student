@@ -51,6 +51,7 @@ add_subdirectory(../libs/interfaces interfaces)                     # библи
 add_subdirectory(../libs/stdio-text-protocol stdio-text-protocol)   # библиотека текстового протокола по usb
 add_subdirectory(../libs/api api)                                   # библиотека работы с командами (связь текста и обработчика)
 add_subdirectory(../libs/ili9341 ili9341)                           # библиотека драйвера экрана ILI9341
+add_subdirectory(../libs/display display)                           # библиотека функций работы с дисплеем
 
 
 
@@ -104,6 +105,7 @@ target_include_directories(middleware PUBLIC
 # Подключаем внешние библиотеки
 target_link_libraries(middleware PUBLIC 
     ili9341             # подключение библиотеки драйвера датчика ILI9341
+    display             # подключение библиотека функций работы с дисплеем
 ) # п4.3.1
 ### MIDDLEWARE ### END ###
 
@@ -144,6 +146,7 @@ add_executable(${PROJECT_NAME}
     main.c                              # стартовый файл приложения
     api-callbacks.c                     # команды и вызов обработчиков (printf)
     api-parser/api-parser.c             # не знаю зачем это, но скорее всего для обработки текстовых команд
+    ui/ui.c                             # хрень какая-то, нет объяснения, что это
 )
 
 # С какими библиотеками. Тоже типовая: указать, на что опирается ваш код.
@@ -161,6 +164,7 @@ target_link_libraries(${PROJECT_NAME} PRIVATE
     api                     # библиотека работы с текстовым протоколом (раньше была частью logic)
     middleware              # протокольный уровень (mif)
     platform                # подключение к пинам платы
+    display                 # подключение библиотека функций работы с дисплеем
 )
 
 # направить стандартный ввод-вывод в USB, создаем виртуальный COM-port

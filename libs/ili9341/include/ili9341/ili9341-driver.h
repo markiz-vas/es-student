@@ -1,3 +1,4 @@
+// ili9341-driver.h //
 #pragma once
 
 #include "ili9341/ili9341-bus.h"
@@ -29,7 +30,5 @@ void ili9341_set_backlight(const ili9341_driver_t *driver, bool enabled);
 bool ili9341_write_command(const ili9341_driver_t *driver, uint8_t command, const uint8_t *data, size_t size);
 bool ili9341_read_command(const ili9341_driver_t *driver, uint8_t command, uint8_t *buffer, size_t length);
 
-bool ili9341_display_write(void *context, uint16_t x, uint16_t y, uint16_t width, uint16_t height,
-                           const uint32_t *pixels);
-bool ili9341_display_fill(void *context, uint16_t x, uint16_t y, uint16_t width, uint16_t height,
-                          uint32_t color);
+bool ili9341_display_write(void *context, uint16_t x, uint16_t y, uint16_t width, uint16_t height, const uint32_t *pixels);
+bool ili9341_display_fill(void *context, uint16_t x, uint16_t y, uint16_t width, uint16_t height, uint32_t color);

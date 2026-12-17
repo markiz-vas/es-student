@@ -3,32 +3,34 @@
 /// ТЕОРИЯ /// п4.3.1 ///
 //  Общая функция begin_command опускает CS и D/C, 
 //  отправляет байт команды и поднимает CS при короткой записи.
-void ili9341_bus_end(const ili9341_bus_t *bus)
-{
+void ili9341_bus_end(const ili9341_bus_t *bus) {
     bus->cs->set(bus->cs->context, true);
 }
 
-bool ili9341_bus_write_data(const ili9341_bus_t *bus, const uint8_t *data, size_t size)
-{
+// Передать данные по шине
+bool ili9341_bus_write_data(const ili9341_bus_t *bus, const uint8_t *data, size_t size) {
     return bus->spi->write(bus->spi->context, data, size) == size;
 }
 
-static bool begin_command(const ili9341_bus_t *bus, uint8_t command)
-{
+static bool begin_command(const ili9341_bus_t *bus, uint8_t command) {
+    // Начать передачу
     bus->cs->set(bus->cs->context, false);
+    // Передается команда
     bus->dc->set(bus->dc->context, false);
     if (ili9341_bus_write_data(bus, &command, 1))
         return true;
 
+    // Передача завершена cs - up
     ili9341_bus_end(bus);
     return false;
 }
 
-bool ili9341_bus_begin_write(const ili9341_bus_t *bus, uint8_t command)
-{
+// Передать команду по шине
+bool ili9341_bus_begin_write(const ili9341_bus_t *bus, uint8_t command) {
     if (!begin_command(bus, command))
         return false;
 
+    // Передача команды завершена (дальше данные)
     bus->dc->set(bus->dc->context, true);
     return true;
 }
@@ -57,13 +59,14 @@ bool ili9341_bus_write_command(const ili9341_bus_t *bus, uint8_t command, const 
         if (!ili9341_bus_begin_write(bus, command))
             return false;
 
+        /// ERROR STASY /// При size > 1 (исправил текст ниже)
+
         // передайте буфер через ili9341_bus_write_data
-        size_t writen_size = ili9341_bus_write_data(bus, data, size);
+        bool res = ili9341_bus_write_data(bus, data, size);
 
         // и поднимите CS перед возвратом результата
         ili9341_bus_end(bus);
-
-        return writen_size == size;
+        return res;
     }
 }
 
