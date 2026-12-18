@@ -26,7 +26,7 @@ typedef bool (*display_mif_fill_t)(void *context, uint16_t x, uint16_t y,
 
 // Структура работы с отрисовкой на экране
 typedef struct {
-    void *context;
+    void *context;      // ili9341_driver_t - ??
     uint16_t width;
     uint16_t height;
     display_mif_write_t write;

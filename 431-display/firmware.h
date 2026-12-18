@@ -3,12 +3,12 @@
 
 // Название модуля и его версия
 #define FIRMWARE_NAME "es-display"
-#define FIRMWARE_VERSION "4.3.2"
+#define FIRMWARE_VERSION "4.3.3"
 
 // Информация о проекте
 #define FIRMWARE_PROJECT "431-display"
 #define FIRMWARE_REPO "https://github.com/markiz-vas/es-student"
-#define TASK_INFO "п4.3.2 Драйвер ILI9341"
+#define TASK_INFO "п4.3.3 Геометрический драйвер дисплея"
 
 // тип со сведениями о проекте: Имя, сайт, задание, время и др.
 typedef struct

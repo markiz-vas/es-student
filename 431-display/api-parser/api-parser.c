@@ -2,7 +2,25 @@
 
 #include <string.h>
 
-// Возвращает u_int32 значение цвета в value
+// Возвращает uint16_t значение координаты в value
+static bool coordinate(const char *text, uint16_t *value) {
+    size_t length = strlen(text);
+    if (length == 0 || length > 5)
+        return false;
+    uint32_t number = 0;
+    for (size_t i = 0; i < length; ++i)
+    {
+        if (text[i] < '0' || text[i] > '9')
+            return false;
+        number = number * 10u + (uint32_t)(text[i] - '0');
+    }
+    if (number > UINT16_MAX)
+        return false;
+    *value = (uint16_t)number;
+    return true;
+}
+
+// Возвращает uint32_t значение цвета в value
 static bool color(const char *text, display_mif_color_t *value) {
     while (*text == ' ')
         ++text;
@@ -30,6 +48,11 @@ static bool color(const char *text, display_mif_color_t *value) {
     return true;
 }
 
+// Переводит координаты x, y из текста в числа формата uint16_t
+static bool point(const char *x_arg, const char *y_arg, uint16_t *x, uint16_t *y) {
+    return coordinate(x_arg, x) && coordinate(y_arg, y);
+}
+
 // Возвращает bool значение из принятой команды для включения подсветки экрана
 bool api_parse_backlight(const command_t *command, bool *enabled) {
     // должен быть один аргумент, иначе ошибка
@@ -53,14 +76,29 @@ bool api_parse_screen(const command_t *command, display_mif_color_t *rgb) {
     return command->argc == 1 && color(command->argv[0], rgb);
 }
 
-// // Возвращает координаты точки и её цвет
-// bool api_parse_pixel(const command_t *command, uint16_t *x, uint16_t *y, display_mif_color_t *rgb) {
-//     return false;
-// }
+// Возвращает координаты точки и её цвет
+bool api_parse_pixel(const command_t *command, uint16_t *x, uint16_t *y, display_mif_color_t *rgb) {
+    // Три аргумента x,y длиной до 5 символов и цвет формата 0xFFFFFF
+    return command->argc == 3 && 
+           point(command->argv[0], command->argv[1], x, y) &&
+           color(command->argv[2], rgb);
+}
 
-// // Возвращает координаты прямоугольника и его цвет (для заливки)
-// bool api_parse_shape(const command_t *command, uint16_t *x, uint16_t *y, uint16_t *a, uint16_t *b, display_mif_color_t *rgb) {
-//     return false;
+// Возвращает координаты прямоугольника и его цвет (для заливки)
+bool api_parse_shape(const command_t *command, uint16_t *x, uint16_t *y, uint16_t *a, uint16_t *b, display_mif_color_t *rgb) {
+    // Четыре аргумента x,y,a,b длиной до 5 символов и цвет (tail) формата 0xFFFFFF
+    return command->argc == 4 && command->tail != NULL &&
+           point(command->argv[0], command->argv[1], x, y) &&
+           point(command->argv[2], command->argv[3], a, b) && 
+           color(command->tail, rgb);
+}
+
+// bool api_parse_shape(const command_t *command, uint16_t *x, uint16_t *y,
+//                      uint16_t *a, uint16_t *b, display_mif_color_t *rgb)
+// {
+//     return command->argc == 5 &&
+//            point(command->argv[0], command->argv[1], x, y) &&
+//            point(command->argv[2], command->argv[3], a, b) && color(command->argv[4], rgb);
 // }
 
 // // Возвращает координаты начала текста и его цвет и заливку, а так же сам "текст"

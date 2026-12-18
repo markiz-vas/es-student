@@ -1,3 +1,4 @@
+// display-geometry.h // объявляет операции над фигурами. Размеры берутся из display_mif_t
 #pragma once
 
 #include "mif/display-mif.h"
