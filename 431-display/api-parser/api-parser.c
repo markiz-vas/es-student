@@ -84,25 +84,39 @@ bool api_parse_pixel(const command_t *command, uint16_t *x, uint16_t *y, display
            color(command->argv[2], rgb);
 }
 
-// Возвращает координаты прямоугольника и его цвет (для заливки)
+// // Возвращает координаты прямоугольника и его цвет (для заливки) // п4.3.3 //
+// bool api_parse_shape(const command_t *command, uint16_t *x, uint16_t *y, uint16_t *a, uint16_t *b, display_mif_color_t *rgb) {
+//     // Четыре аргумента x,y,a,b длиной до 5 символов и цвет (tail) формата 0xFFFFFF
+//     return command->argc == 4 && command->tail != NULL &&
+//            point(command->argv[0], command->argv[1], x, y) &&
+//            point(command->argv[2], command->argv[3], a, b) && 
+//            color(command->tail, rgb);
+// }
+
+// Возвращает координаты прямоугольника и его цвет (для заливки)  // п4.3.4 //
 bool api_parse_shape(const command_t *command, uint16_t *x, uint16_t *y, uint16_t *a, uint16_t *b, display_mif_color_t *rgb) {
-    // Четыре аргумента x,y,a,b длиной до 5 символов и цвет (tail) формата 0xFFFFFF
-    return command->argc == 4 && command->tail != NULL &&
+    // Пять аргумента x,y,a,b длиной до 5 символов и цвет формата 0xFFFFFF
+    return command->argc == 5 &&
            point(command->argv[0], command->argv[1], x, y) &&
            point(command->argv[2], command->argv[3], a, b) && 
-           color(command->tail, rgb);
+           color(command->argv[4], rgb);
 }
 
-// bool api_parse_shape(const command_t *command, uint16_t *x, uint16_t *y,
-//                      uint16_t *a, uint16_t *b, display_mif_color_t *rgb)
-// {
-//     return command->argc == 5 &&
-//            point(command->argv[0], command->argv[1], x, y) &&
-//            point(command->argv[2], command->argv[3], a, b) && color(command->argv[4], rgb);
-// }
+// Возвращает координаты начала текста и его цвет и заливку, а так же сам "текст"
+bool api_parse_text(const command_t *command, uint16_t *x, uint16_t *y, display_mif_color_t *fg, display_mif_color_t *bg, const char **text) {
+    // Обязательны 5 аргументов. x,y длиной до 5 символов; цвет текста fg и фона bg в формате 0xFFFFFF; текст (не пустой)
+    if (command->argc != 5 || 
+        command->argv[4][0] == '\0' ||
+        !point(command->argv[0], command->argv[1], x, y) ||
+        !color(command->argv[2], fg) || 
+        !color(command->argv[3], bg))
+        return false;
 
-// // Возвращает координаты начала текста и его цвет и заливку, а так же сам "текст"
-// bool api_parse_text(const command_t *command, uint16_t *x, uint16_t *y, display_mif_color_t *fg, display_mif_color_t *bg, const char **text) {
-//     return false;
-// }
+    // Ссылка на переменную обязательна
+    if (text == NULL) return false;
+
+    // Сохраняем ссылку на принятый текст
+    *text = command->argv[4];
+    return true;
+}
 

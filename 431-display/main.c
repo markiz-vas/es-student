@@ -6,8 +6,14 @@
 #include "platform/platform.h"
 // заголовочный файл протокольного уровня
 #include "middleware/middleware.h"
-
+// Тестовая проверка работоспособности дисплея
 #include "ui/ui.h"
+
+// стандартного ввода-вывода — тот же, что в любой программе на C
+#include <stdio.h>
+
+
+
 
 int main(void) {
     // подготовить стандартный ввод-вывод по каналам, включённым в CMake
@@ -43,6 +49,8 @@ int main(void) {
 
     // Рисуем полосы на экране
     ui_bands(&middleware->display);
+    // Рисуем тестовую надпись
+    ui_es(&middleware->display);
     /// ТЕОРИЯ /// п4.3.1 ///
     // После вывода полос api_init получает тот же объект внутри middleware.
 
@@ -61,14 +69,20 @@ int main(void) {
     // Так как все программы запускаются на Земле 1 раз
     while (1)
     {
+        // Флаг переполнения аргументов
+        bool invalid_quotes;
+
         // Считываем строку на вход
-        // const command_t *command = stdio_text_protocol_handle(); // раньше было так
-        const command_t *command = stdio_text_protocol_handle_with_tail();
+        // const command_t *command = stdio_text_protocol_handle();             // раньше было так
+        // const command_t *command = stdio_text_protocol_handle_with_tail();   // а ещё было так :)
+        const command_t *command = stdio_text_protocol_handle_quoted(&invalid_quotes);
 
         // принятая строка становится командой, команда — действием прибора
         if (command != NULL) {
             // Обработка команды в api.h
             api_handle(command);
+        } else if (invalid_quotes) {
+            puts("ERR_ARGS");   // Если слишком много аргументов - вернуть ошибку
         }
         //if (command == NULL) continue;
     }// Суперцикл

@@ -26,10 +26,17 @@ static void help(void)
 // в main.c идет проверка: if (command != NULL) api_handle(command);
 void api_handle(const command_t *command)
 {
-    // Проверка на переполнение
-    if (command->truncated == true) {
-        // Было переполнение, данной команде доверять нельзя
-        printf("error: command longer than 63 characters or 4 arguments\n");
+    // // Проверка на переполнение // п2.3.1 //
+    // if (command->truncated == true) {
+    //     // Было переполнение, данной команде доверять нельзя
+    //     printf("error: command longer than 63 characters or 4 arguments\n");
+    //     return;
+    // }
+
+    // Проверка на переполнение // п4.3.4 //
+    if (command->truncated) {
+        printf("error: command longer than %d characters or %d arguments\n",
+               STDIO_TEXT_PROTOCOL_QUOTED_LINE_SIZE - 1, STDIO_TEXT_PROTOCOL_QUOTED_MAX_ARGS);
         return;
     }
 

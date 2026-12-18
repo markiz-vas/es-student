@@ -10,6 +10,8 @@
 #include "display/display.h"
 // подключение библиотеки функций работы с геометрическими примитивами дисплея
 #include "display/display-geometry.h"
+// подключение библиотеки функций работы с текстовым выводом на дисплей
+#include "display/display-text.h"
 
 // стандартного ввода-вывода — тот же, что в любой программе на C
 #include <stdio.h>
@@ -261,7 +263,32 @@ static void rect_command(const command_t *command) {
     puts("OK");
 }
 
+// Вывод текста // Обязательны 5 аргументов. x,y длиной до 5 символов; цвет текста fg и фона bg в формате 0xFFFFFF; текст (не пустой и в кавычках "")
+static void text_command(const command_t *command) {
+    uint16_t x, y;
+    display_mif_color_t fg, bg;
+    const char *text;
 
+    // Обязательны 5 аргументов. x,y длиной до 5 символов; цвет текста fg и фона bg в формате 0xFFFFFF; текст (не пустой)
+    if (!api_parse_text(command, &x, &y, &fg, &bg, &text)) {
+        puts("ERR_ARGS");
+        return;
+    }
+
+    // Есть Инициализация дисплея
+    if (display == NULL) {
+        puts("ERR_DISPLAY");
+        return;
+    }
+
+    // Вывод текста
+    if (!disp_text(display, x, y, fg, bg, text)) {
+        puts("ERR_DISPLAY");
+        return;
+    }
+
+    puts("OK");
+}
 
 
 
@@ -285,6 +312,7 @@ const api_command_t api_commands[] = {
     {"disp_line"        , "<x0> <y0> <x1> <y1> <color>" , line_command      },  // Отрисовать линию // Четыре аргумента x,y,x1,y1 длиной до 5 символов и цвет (tail) формата 0xFFFFFF 
     {"disp_rect"        , "<x> <y> <w> <h> <color>"     , rect_command      },  // Отрисовать прямоугольник (заливка) // Четыре аргумента x,y,a,b длиной до 5 символов и цвет (tail) формата 0xFFFFFF 
     {"disp_frect"       , "<x> <y> <w> <h> <color>"     , fill_command      },  // Отрисовать прямоугольник (контур) // Четыре аргумента x,y,a,b длиной до 5 символов и цвет (tail) формата 0xFFFFFF 
+    {"disp_text"        , "<x> <y> <fg> <bg> \"<text>\"", text_command      },  // Вывод текста // Обязательны 5 аргументов. x,y длиной до 5 символов; цвет текста fg и фона bg в формате 0xFFFFFF; текст (не пустой и в кавычках "")
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)
