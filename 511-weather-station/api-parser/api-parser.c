@@ -2,6 +2,8 @@
 
 #include <string.h>
 
+
+/// п4.3.1 ///
 // Возвращает uint16_t значение координаты в value
 static bool coordinate(const char *text, uint16_t *value) {
     size_t length = strlen(text);
@@ -120,3 +122,52 @@ bool api_parse_text(const command_t *command, uint16_t *x, uint16_t *y, display_
     return true;
 }
 
+/// п5.1.1 ///
+// Преобразует текст (text) и его размер (digits, 2 или 4) в десятичное число (value)
+static bool read_number(const char *text, size_t digits, uint32_t *value) {
+    *value = 0;
+    for (size_t i = 0; i < digits; ++i) {
+        if (text[i] < '0' || text[i] > '9')
+            return false;
+        *value = *value * 10u + (uint32_t)(text[i] - '0');
+    }
+    return true;
+}
+
+// Разбивает строку формата ####-##-## или ##:##:## на три числа (формат зависит от first_digits, он же указывает на первый separator)
+static bool read_fields(const char *text, char separator, size_t first_digits, uint32_t *first, uint32_t *second, uint32_t *third) {
+    const char *second_text = text + first_digits + 1;  // 3-й или 5-й символ в строке (начиная с 0)
+    const char *third_text = second_text + 3;           // 6-й или 8-й символ в строке (начиная с 0)
+    // Три раза преобразует число + проверяет разделитель и окончание строки
+    return read_number(text, first_digits, first) && text[first_digits] == separator &&
+           read_number(second_text, 2, second) && second_text[2] == separator &&
+           read_number(third_text, 2, third) && third_text[2] == '\0';
+}
+
+// Возвращает информацию о дате и времени в структуру clock_datetime_t datetime
+bool api_parse_datetime(const command_t *command, clock_datetime_t *datetime) {
+    // Обязательны 2 аргумента формата ####-##-## и ##:##:##
+    if (command->argc != 2)
+        return false;
+
+    // Обязательны 2 аргумента. date и time формата ####-##-## и ##:##:##
+    uint32_t year, month, day, hour, minute, second;
+    if (!read_fields(command->argv[0], '-', 4, &year, &month, &day) ||
+        !read_fields(command->argv[1], ':', 2, &hour, &minute, &second) ||
+        month > 12 || day > 31 || hour > 23 || minute > 59 || second > 59)
+        return false;
+
+    // Обязательно поле для возврата значения
+    if (datetime == NULL) return false;
+
+    // Создать и разместить значеня в структуру clock_datetime_t
+    *datetime   = (clock_datetime_t) {
+        .year   = (uint16_t)year    ,
+        .month  = (uint8_t )month   ,
+        .day    = (uint8_t )day     ,
+        .hour   = (uint8_t )hour    ,
+        .minute = (uint8_t )minute  ,
+        .second = (uint8_t )second  ,
+    };
+    return true;
+}
