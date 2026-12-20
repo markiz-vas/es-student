@@ -86,7 +86,7 @@ target_include_directories(logic PUBLIC
 # stdio_text_protocol — PUBLIC, остальные библиотеки — PRIVATE
 # Подключаем внешние библиотеки
 target_link_libraries(logic 
-    PUBLIC  stdio-text-protocol     # подключение библиотеки протокола (она нужна пользователям библиотеки, и те получают её вместе с библиотекой)
+    PUBLIC  stdio_text_protocol     # подключение библиотеки протокола (она нужна пользователям библиотеки, и те получают её вместе с библиотекой)
     PRIVATE platform                # подключение к пинам платы
     PRIVATE bme280_driver           # подключение библиотеки драйвера датчика BME280
 )

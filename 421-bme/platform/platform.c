@@ -23,8 +23,8 @@
 
 
 // Вывод светодиода
-#define LED_PIN 17
-#define LED_PIN_2 21
+#define LED_PIN 0
+#define LED_PIN_2 0
 
 // выводы модуля i2c0
 #define I2C0_SDA_PIN 8

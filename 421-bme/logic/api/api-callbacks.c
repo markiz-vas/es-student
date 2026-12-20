@@ -197,7 +197,7 @@ static void bme_init(const command_t *command) {
     bme280_status_t status = BME280_BAD_ARGUMENT;
 
     // Если аргументов больше одного - ошибка
-    if (command->argc > 2) {
+    if (command->argc > 1) {
         printf("%s\n", status_name(status));
         // platform_led_2_set(false);
         return; // ошибка
@@ -205,7 +205,7 @@ static void bme_init(const command_t *command) {
 
     // Если нет аргументов (argc == 1), то адрес bus.address = 0x76
     // Если есть аргумент [address], то после его проверки bus.address = read_address()
-    if (command->argc == 2) {
+    if (command->argc == 1) {
         // Значения адреса
         uint8_t address = 0;
         // Проверка на корректность значения адреса [0x76 или 0x77]
@@ -247,7 +247,7 @@ static void bme_id(const command_t *command) {
     bme280_status_t status = BME280_BAD_ARGUMENT;
 
     // Если нет аргументов
-    if (command->argc == 1) {
+    if (command->argc == 0) {
         // Проверка id
         status = bme280_check_id(&sensor);
 
@@ -278,7 +278,7 @@ static void read_regs(const command_t *command) {
     uint32_t count = 0; // count Число байтов для чтения, от 1 до (0x100 - reg)
 
     // Если аргументов не равно 2
-    if (command->argc != 3) {
+    if (command->argc != 2) {
         printf("%s\n", status_name(status));
         return; // ошибка
     } 
@@ -336,7 +336,7 @@ static void write_reg(const command_t *command) {
     uint8_t value = 0; // Значение, записываемое в регист
 
     // Если аргументов не равно 2
-    if (command->argc != 3) {
+    if (command->argc != 2) {
         printf("%s\n", status_name(status));
         return; // ошибка
     } 
@@ -377,7 +377,7 @@ static void bme_raw(const command_t *command) {
     bme280_status_t status = BME280_BAD_ARGUMENT;
 
     // Если нет аргументов
-    if (command->argc == 1) {
+    if (command->argc == 0) {
         // Измерение в кодах АЦП
         status = bme280_measure_raw(&sensor, &raw);
 
@@ -446,7 +446,7 @@ static void measure(const command_t *command) {
     // Флаг разрешающий замеры (При NULL - замеры разрешены)
     bool flag = true;
     // Проверка на отсутствие аргументов (argc > 1) - запрет вычислений
-    if (command) if (command->argc != 1) flag = false;
+    if (command) if (command->argc != 0) flag = false;
 
     // Если нет аргументов
     // if (command->argc == 1) {
@@ -472,7 +472,7 @@ static void bme_tm(const command_t *command) {
     bme280_status_t status = BME280_BAD_ARGUMENT;
 
     // Аргумент <period_ms> обязателен
-    if (command->argc != 2) {
+    if (command->argc != 1) {
         printf("%s\n", status_name(status)); // Печать статуса
         return; //ранний выход с ошибкой
     }

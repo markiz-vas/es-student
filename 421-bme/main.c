@@ -40,7 +40,7 @@ int main()
     // Включить светодиод 1
     platform_led_set(true);
     // Включить светодиод 2
-    platform_led_2_set(false);
+    platform_led_2_set(true);
 
     // text-protocol //
     // Инициализация протокола через usb
