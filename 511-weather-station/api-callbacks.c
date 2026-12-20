@@ -18,13 +18,26 @@
 
 // стандартного ввода-вывода — тот же, что в любой программе на C
 #include <stdio.h>
+// ради функции isdigit()
+#include <ctype.h>
+// ради errno и ERANGE
+#include <errno.h>
+// ради strtoul
+#include <stdlib.h>
+// для работы со строками, strcmp() и memset()
+#include <string.h>
+// Для печати uint32_t через макрос PRIu32
+#include <inttypes.h>
+
 
 // заголовочный файл драйвера датчика BME280
 // #include "bme280-driver/bme280-driver.h" // правильный путь к библиотеке
 #include "bme280-driver.h"                  // неправильный путь к библиотеке, но так в задании
 
-/// п4.2.1 ///
-/*
+// Временное подключение датчика через platform.h
+// заголовочный файл Модуль работы с железом (gpio_, stdio_)
+#include "platform/platform.h"
+
 
 // Экземпляр датчика BME280 в api-callbacks.c
 static platform_bme_bus_t bus = {.address = 0x76};
@@ -36,11 +49,10 @@ static bme280_t sensor = {
     .time_us = platform_time_us     // функция времени (обратный вызов)
 };
 
-// Переменные для телеметрии
-static uint32_t period_ms = 0;  // Период опроса   (мс, милисекунды, 10-3)
-static uint64_t next_poll_us;   // Следующий опрос (мкс, микросекунды, 10-6)
-static bool telemetry_needs_init = true; // Флаг необходимости инициализации датчика
-
+// Переменные для телеметрии датчика давления
+static uint32_t period_bme_ms = 0;  // Период опроса   (мс, милисекунды, 10-3)
+static uint64_t next_bme_poll_us;   // Следующий опрос (мкс, микросекунды, 10-6)
+static bool telemetry_needs_init_bme = true; // Флаг необходимости инициализации датчика
 
 // Переводит статус в текст
 static const char *status_name(bme280_status_t status) {
@@ -59,6 +71,39 @@ static const char *status_name(bme280_status_t status) {
     // В status_name() каждый элемент массива стоит на месте своего статуса, 
     //  поэтому порядок строк не зависит от порядка в перечислении.
 }
+
+
+// Переменные для телеметрии вывода времени
+static uint32_t period_time_ms = 0;  // Период опроса   (мс, милисекунды, 10-3)
+static uint64_t next_time_poll_us;   // Следующий опрос (мкс, микросекунды, 10-6)
+
+// Результат операции часов. 
+enum time_status {
+    // Операция выполнена успешно.
+    TIME_OK,
+    // Некорректные аргументы или настройки не готовы для измерения.
+    TIME_BAD_ARGUMENT,
+    // Инициализация ещё не выполнялась или последняя попытка не удалась.
+    TIME_NOT_INITIALIZED
+};
+// Результат операции драйвера. 
+typedef enum time_status time_status_t;
+
+// Переводит статус в текст
+static const char *status_name_time(time_status_t status) {
+    static const char *const names[] = {
+        [TIME_OK]               = "TIME_OK",
+        [TIME_BAD_ARGUMENT]     = "TIME_BAD_ARGUMENT",
+        [TIME_NOT_INITIALIZED]  = "TIME_NOT_INITIALIZED",
+    };
+    return names[status];
+}
+// Статус инициализации часов (задается в функции time_set)
+time_status_t datetime_status = TIME_NOT_INITIALIZED;
+
+
+
+
 
 // Число без знака из десятичной записи. false — в записи не только цифры
 // или число не помещается в uint32_t.
@@ -208,19 +253,14 @@ static void bme_init(const command_t *command) {
     // Инициализация драйвера i2c для BME280
     status = bme280_init(&sensor);
 
-    // Индикация успешного подключения драйвера
-    // if (status == BME280_OK) platform_led_2_set(true);
-    // else                     platform_led_2_set(false);
-
     // Индикация _init и ready
-    platform_led_2_set(sensor._init);
-    platform_led_set  (sensor.ready);
+    platform_led_set(sensor._init && sensor.ready);
 
     // Вывод статуса
     printf("%s\n", status_name(status));
 
     // Если статус неудача, то на следующем опросе телеметрии инициализация датчика
-    telemetry_needs_init = status != BME280_OK;
+    telemetry_needs_init_bme = status != BME280_OK;
 }
 
 
@@ -236,8 +276,7 @@ static void bme_id(const command_t *command) {
         status = bme280_check_id(&sensor);
 
         // Индикация _init и ready
-        platform_led_2_set(sensor._init);
-        platform_led_set  (sensor.ready);
+        platform_led_set(sensor._init && sensor.ready);
     }
 
 
@@ -286,8 +325,7 @@ static void read_regs(const command_t *command) {
     status = bme280_read_reg(&sensor, reg, buffer, count);
 
     // Индикация _init и ready
-    platform_led_2_set(sensor._init);
-    platform_led_set  (sensor.ready);
+    platform_led_set(sensor._init && sensor.ready);
 
     // Печать статуса (без перевода строки)
     printf("%s", status_name(status));
@@ -341,8 +379,7 @@ static void write_reg(const command_t *command) {
     status = bme280_write_reg(&sensor, reg, value);
 
     // Индикация _init и ready
-    platform_led_2_set(sensor._init);
-    platform_led_set  (sensor.ready);
+    platform_led_set(sensor._init && sensor.ready);
 
     // Печать статуса
     printf("%s\n", status_name(status));
@@ -366,8 +403,7 @@ static void bme_raw(const command_t *command) {
         status = bme280_measure_raw(&sensor, &raw);
 
         // Индикация _init и ready
-        platform_led_2_set(sensor._init);
-        platform_led_set  (sensor.ready);
+        platform_led_set(sensor._init && sensor.ready);
     }
 
     // Вывод статуса (без перевода строки)
@@ -439,8 +475,7 @@ static void measure(const command_t *command) {
         status = bme280_measure(&sensor, &sample);
 
         // Индикация _init и ready
-        platform_led_2_set(sensor._init);
-        platform_led_set  (sensor.ready);
+        platform_led_set(sensor._init && sensor.ready);
     }
 
     // Печать результата
@@ -473,9 +508,9 @@ static void bme_tm(const command_t *command) {
     // Это число? или введена только команда calc_pi (argc = 1)
     if (isNumber) {
         // Сохраняем период
-        period_ms = requested;
+        period_bme_ms = requested;
         // Вычисляем следующее время обработки
-        next_poll_us = platform_time_us(NULL) + (uint64_t)period_ms * 1000;
+        next_bme_poll_us = platform_time_us(NULL) + (uint64_t)period_bme_ms * 1000;
         // Статус операции
         status = BME280_OK;
     }
@@ -492,23 +527,23 @@ static void bme_tm(const command_t *command) {
 }
 
 // Функция для суперцикла, чтобы запустить телеметрию измерений
-void logic_handle(void) {
+void tm_bme280_handle(void) {
     // при нулевом периоде вернуться
-    if (period_ms == 0) return;
+    if (period_bme_ms == 0) return;
 
 
     // Вычисление монотонного времени
     uint64_t now = platform_time_us(NULL);
     // если срок next_poll_us не наступил, вернуться
-    if (now < next_poll_us) return;
+    if (now < next_bme_poll_us) return;
 
     // Вычисляем следующее время обработки
-    next_poll_us = now + (uint64_t)period_ms * 1000;
+    next_bme_poll_us = now + (uint64_t)period_bme_ms * 1000;
     
     // Статус результата
     bme280_status_t status = BME280_OK;
     // Необходимо Инициализировать датчик?
-    if (telemetry_needs_init)
+    if (telemetry_needs_init_bme)
         status = bme280_init(&sensor);
     
     // Структура с данными
@@ -518,18 +553,14 @@ void logic_handle(void) {
         status = bme280_measure(&sensor, &sample);
 
     // Если статус неудача, то на следующем опросе телеметрии инициализация датчика
-    telemetry_needs_init = status != BME280_OK;
+    telemetry_needs_init_bme = status != BME280_OK;
 
     // Вывод
     printf("TM ");
     print_sample(status, &sample);
 
     // Индикация _init и ready
-    platform_led_2_set(sensor._init);
-    platform_led_set  (sensor.ready);
-
-    // // опросить датчик, как в шаге 3
-    // measure(NULL);
+    platform_led_set(sensor._init && sensor.ready);
 
     /// ТЕОРИЯ /// п4.2.4 ///
     //  Следующий срок назначается от текущего времени до обращения к датчику. 
@@ -538,8 +569,6 @@ void logic_handle(void) {
     //  поэтому команды между строками обрабатываются почти без задержки.
 }
 /// TASK 4.2.4 /// bme-tm /// END ///
-*/
-/// п4.2.4 ///
 
 
 
@@ -823,7 +852,7 @@ static void text_command(const command_t *command) {
 
 /// TASK 5.1.1 /// bme-weather-station /// BEGIN ///
 // Установить дату и время. // Обязательны 2 аргумента. date и time формата ####-##-## и ##:##:##
-static void cmd_time_set(const command_t *command) {
+static void time_set(const command_t *command) {
     // Обязательны 2 аргумента формата ####-##-## и ##:##:##
     if (command->argc != 2) {
         puts("ERR_ARGS");
@@ -833,8 +862,74 @@ static void cmd_time_set(const command_t *command) {
     // До первого успешного измерения и после сбоя датчика measure отвечает ERR_SENSOR
     // ERR_SENSOR
     
+    // Успешная инициализация таймера
+    //datetime_status = TIME_OK;
+
     // Должен быть ответ
     puts("OK");
+}
+
+
+// Запуск телеметрии вывода времени и даты <period_ms> (мс, милисекунды, 10-3)
+static void time_tm(const command_t *command) {
+    // Статус результата
+    time_status_t status = TIME_BAD_ARGUMENT;
+
+    // Аргумент <period_ms> обязателен
+    if (command->argc != 1) {
+        printf("%s\n", status_name_time(status)); // Печать статуса
+        return; //ранний выход с ошибкой
+    }
+
+    // Промежуточное значение периода
+    uint32_t requested;   // Сюда возвращается число
+    // Проверка на число и перевод строки в число
+    bool isNumber = parse_u32(command->argv[0], &requested);
+
+    // Это число? или введена только команда calc_pi (argc = 1)
+    if (isNumber) {
+        // Сохраняем период
+        period_time_ms = requested;
+        // Вычисляем следующее время обработки
+        next_time_poll_us = platform_time_us(NULL) + (uint64_t)period_time_ms * 1000;
+        // Статус операции
+        status = TIME_OK;
+    }
+
+    // Печать статуса
+    printf("%s\n", status_name_time(status));
+
+    /// ТЕОРИЯ /// п4.2.4 ///
+    // Нулевой период при запуске выключает опрос. 
+    //  Первый опрос назначается через один период от момента команды. 
+    //  Период приводится к 64-битному типу до умножения, 
+    //  иначе при большом периоде перевод в микросекунды переполнит uint32_t. 
+    //  platform_time_us() не использует interface, поэтому ей можно передать NULL
+}
+
+// Функция для суперцикла, чтобы запустить телеметрию измерений
+void tm_datetime_handle(void) {
+    // при нулевом периоде вернуться
+    if (period_time_ms == 0) return;
+
+
+    // Вычисление монотонного времени
+    uint64_t now = platform_time_us(NULL);
+    // если срок next_poll_us не наступил, вернуться
+    if (now < next_time_poll_us) return;
+
+    // Вычисляем следующее время обработки
+    next_time_poll_us = now + (uint64_t)period_time_ms * 1000;
+
+    // Проверка на инициализированные часы
+    if (datetime_status != TIME_OK) {
+        // Вывод, если время через clock.h не определено
+        printf("TM %s YYYY-MM-DD DN HH:MM:SS - datetime not initialise\n", status_name_time(datetime_status));
+    } else {
+        // Получение времени и даты
+        // Печать значения
+        printf("TM %s YYYY-MM-DD DN HH:MM:SS - function is not write, sorry ^_^\n", status_name_time(datetime_status));
+    }
 }
 /// TASK 5.1.1 /// bme-weather-station /// END ///
 
@@ -869,13 +964,13 @@ const api_command_t api_commands[] = {
     {"info"             , "device passport"             , cmd_info          },  // Паспорт устройства (информация о проекте)
     {"version"          , "show firmware name"          , version_command   },  // Версия программы (название проекта, херня а не команда) (без аргументов)
     /// BME280 /// п4.2.1 ///
-    // {"bme_init"         , "[address]"                   , bme_init          },  // Инициализация датчика BME280 по протоколу i2c и адресу [address], по умолчанию 0x76
-    // {"bme_id"           , "check chip ID"               , bme_id            },  // Проверка ID датчика (должен быть 0x60)
-    // {"read_regs"        , "<register> <count>"          , read_regs         },  // Прочитать байты из регистра <register> в количестве <count>
-    // {"write_reg"        , "<register> <value>"          , write_reg         },  // Записать один байт <value> в регистр <register>
-    // {"bme_raw"          , "raw T, P and H"              , bme_raw           },  // Измеряет температура, давление, влажность в кодах АЦП
-    // {"measure"          , "T, P and H"                  , measure           },  // Измеряет температура, давление, влажность в Цельсиях, Паскалях, % влажности
-    // {"bme_tm"           , "<period_ms>"                 , bme_tm            },  // Запуск телеметрии датчика BME280 <period_ms> (мс, милисекунды, 10-3)
+    {"bme_init"         , "[address]"                   , bme_init          },  // Инициализация датчика BME280 по протоколу i2c и адресу [address], по умолчанию 0x76
+    {"bme_id"           , "check chip ID"               , bme_id            },  // Проверка ID датчика (должен быть 0x60)
+    {"read_regs"        , "<register> <count>"          , read_regs         },  // Прочитать байты из регистра <register> в количестве <count>
+    {"write_reg"        , "<register> <value>"          , write_reg         },  // Записать один байт <value> в регистр <register>
+    {"bme_raw"          , "raw T, P and H"              , bme_raw           },  // Измеряет температура, давление, влажность в кодах АЦП
+    {"measure"          , "T, P and H"                  , measure           },  // Измеряет температура, давление, влажность в Цельсиях, Паскалях, % влажности
+    {"bme_tm"           , "<period_ms>"                 , bme_tm            },  // Запуск телеметрии датчика BME280 <period_ms> (мс, милисекунды, 10-3)
     /// ILI9341 /// п4.3.1 ///
     {"disp_test_bus"    , "check SPI connection"        , test_bus_command  },  // Тестирование смены ориентации экрана ili9341 (без аргументов)
     {"disp_id"          , "read controller ID"          , read_id_command   },  // Чтение id устройства (без аргументов)
@@ -888,7 +983,8 @@ const api_command_t api_commands[] = {
     {"disp_frect"       , "<x> <y> <w> <h> <color>"     , fill_command      },  // Отрисовать прямоугольник (контур) // Четыре аргумента x,y,a,b длиной до 5 символов и цвет (tail) формата 0xFFFFFF 
     {"disp_text"        , "<x> <y> <fg> <bg> \"<text>\"", text_command      },  // Вывод текста // Обязательны 5 аргументов. x,y длиной до 5 символов; цвет текста fg и фона bg в формате 0xFFFFFF; текст (не пустой и в кавычках "")
 
-    {"time_set"         , "time_set YYYY-MM-DD HH:MM:SS", cmd_time_set      },  // Установить дату и время. // Обязательны 2 аргумента. date и time формата ####-##-## и ##:##:##
+    {"time_set"         , "time_set YYYY-MM-DD HH:MM:SS", time_set          },  // Установить дату и время. // Обязательны 2 аргумента. date и time формата ####-##-## и ##:##:##
+    {"time_tm"          , "<period_ms>"                 , time_tm           },  // Запуск телеметрии вывода времени и даты <period_ms> (мс, милисекунды, 10-3)
 };
 
 // Общее количество команд (вычисляется и сохраняется в константу)
