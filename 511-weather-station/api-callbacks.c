@@ -850,7 +850,7 @@ static void text_command(const command_t *command) {
 /// TASK 4.3.1 /// bme-display /// END ///
 
 
-/// TASK 5.1.1 /// bme-weather-station /// BEGIN ///
+/// TASK 5.1.1 /// TIMER /// BEGIN ///
 // Установить дату и время. // Обязательны 2 аргумента. date и time формата ####-##-## и ##:##:##
 static void time_set(const command_t *command) {
     // Обязательны 2 аргумента формата ####-##-## и ##:##:##
@@ -931,7 +931,7 @@ void tm_datetime_handle(void) {
         printf("TM %s YYYY-MM-DD DN HH:MM:SS - function is not write, sorry ^_^\n", status_name_time(datetime_status));
     }
 }
-/// TASK 5.1.1 /// bme-weather-station /// END ///
+/// TASK 5.1.1 /// TIMER /// END ///
 
 
 
@@ -982,7 +982,7 @@ const api_command_t api_commands[] = {
     {"disp_rect"        , "<x> <y> <w> <h> <color>"     , rect_command      },  // Отрисовать прямоугольник (заливка) // Четыре аргумента x,y,a,b длиной до 5 символов и цвет (tail) формата 0xFFFFFF 
     {"disp_frect"       , "<x> <y> <w> <h> <color>"     , fill_command      },  // Отрисовать прямоугольник (контур) // Четыре аргумента x,y,a,b длиной до 5 символов и цвет (tail) формата 0xFFFFFF 
     {"disp_text"        , "<x> <y> <fg> <bg> \"<text>\"", text_command      },  // Вывод текста // Обязательны 5 аргументов. x,y длиной до 5 символов; цвет текста fg и фона bg в формате 0xFFFFFF; текст (не пустой и в кавычках "")
-
+    /// TIMER /// п5.1.1 ///
     {"time_set"         , "time_set YYYY-MM-DD HH:MM:SS", time_set          },  // Установить дату и время. // Обязательны 2 аргумента. date и time формата ####-##-## и ##:##:##
     {"time_tm"          , "<period_ms>"                 , time_tm           },  // Запуск телеметрии вывода времени и даты <period_ms> (мс, милисекунды, 10-3)
 };

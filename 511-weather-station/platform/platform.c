@@ -17,12 +17,193 @@
 #include <string.h>
 
 
-/// LED /// BEGIN ///
+/// LED /// pico_w /// BEGIN ///
 // Pico W devices use a GPIO on the WIFI chip for the LED,
 // so when building for Pico W, CYW43_WL_GPIO_LED_PIN will be defined // pico_w //
 #if defined(CYW43_WL_GPIO_LED_PIN)
 #include "pico/cyw43_arch.h"
 #endif
+/// LED /// pico_w /// END ///
+
+
+
+/// TASK 4.3.1 /// bme-display /// BEGIN ///
+/// ILI9341 /// START ///
+// выводы для дисплея ILI9341
+#define PLATFORM_MISO_PIN 16
+#define PLATFORM_CS_PIN 17
+#define PLATFORM_SCK_PIN 18
+#define PLATFORM_MOSI_PIN 19
+#define PLATFORM_DC_PIN 20
+#define PLATFORM_RESET_PIN 21
+#define PLATFORM_BACKLIGHT_PIN 22
+// частота 10МГц
+#define PLATFORM_SPI_HZ 10000000
+
+// Состояния Подтяжки выводов PLATFORM_GPIO 
+typedef enum {
+    PLATFORM_GPIO_PULL_DISABLE = 0, // Подтяжка не задана
+    PLATFORM_GPIO_PULL_UP      = 1, // Подтяжка вверх задана
+    PLATFORM_GPIO_PULL_DOWN    = 2, // Подтяжка вниз задана
+} platform_gpio_pull_t;
+
+// Структура для хранения данных о выводе gpio
+typedef struct {
+    uint pin;                   // Пин
+    int dir;                    // Направление
+    bool init_level;            // Уровень
+    platform_gpio_pull_t pull;  // Подтяжка
+} platform_gpio_t;
+
+// Структура для управления значениями регистров прибора (gpio)
+typedef struct {
+    platform_gpio_t cs;         // Вывод cs         // Экран ILI9341
+    platform_gpio_t dc;         // Вывод dc         // Экран ILI9341
+    platform_gpio_t reset;      // Вывод reset      // Экран ILI9341
+    platform_gpio_t backlight;  // Вывод backlight  // Экран ILI9341
+    platform_gpio_t led;        // Вывод led        // Светодиод
+} platform_t;
+
+// Создаем и Заполняем нулями все значения структур
+static pif_t pif = {0};
+static platform_t platform = {0};
+
+// Определение функций обратного вызова для gpio
+static void platform_gpio_set(void *context, bool high);
+static bool platform_gpio_get(void *context);
+
+// Функция инициализаи вывода gpio
+static bool platform_init_gpio(gpio_pif_t *gpio_pif,        // Сюда записываются функции записи и чтения
+                               platform_gpio_t *gpio,       // Вся информация о выводе
+                               uint pin,                    // номер пина
+                               int dir,                     // Направление вывода (GPIO_OUT, GPIO_IN)
+                               bool init_level,             // Уровень вывода (низкий или высокий)
+                               platform_gpio_pull_t pull)   // Уровень подтяжки (Не задана, Вниз или Вверх)
+{
+    // Если номер пина нет на плате - выход с ошибкой
+    if (pin >= NUM_BANK0_GPIOS)
+        return false;
+
+    // Сохраняем значения вывода в специальную структуру
+    *gpio = (platform_gpio_t){
+        .pin = pin,                 // Пин
+        .dir = dir,                 // Направление
+        .init_level = init_level,   // Уровень
+        .pull = pull,               // Подтяжка
+    };
+
+    // Инициализация конкретного вывда (пин) GPIO
+    gpio_init(pin);
+    // Позволяет включить или отключить внутренние подтягивающие резисторы на линии GPIO
+    // up — если true, включается внутренний подтягивающий резистор к высокому уровню (pull-up)
+    // down — если true, включается внутренний подтягивающий резистор к низкому уровню (pull-down)
+    gpio_set_pulls(pin, pull == PLATFORM_GPIO_PULL_UP, pull == PLATFORM_GPIO_PULL_DOWN);  
+    
+    // Если задана работа на вывод
+    if (dir == GPIO_OUT)
+        // Устанавливаем уровень вывода
+        gpio_put(pin, init_level);
+    // задаёт направление работы цифрового пина (IN или OUT)
+    gpio_set_dir(pin, dir);
+
+    // Заполняем структуру интерфейса gpio_pif_t
+    gpio_pif->context = gpio;
+    gpio_pif->get = platform_gpio_get;
+    gpio_pif->set = platform_gpio_set;
+
+    return true;
+}
+
+// Установить уровень (high) на выводе gpio по номеру пина
+static void platform_gpio_set(void *context, bool high) {
+    if (context == NULL)
+        return;
+    // Получаем номер пина
+    const platform_gpio_t *gpio = context;
+    gpio_put(gpio->pin, high);
+}
+
+// Считываем значение вывода gpio по номеру пина
+static bool platform_gpio_get(void *context) {
+    if (context == NULL)
+        return false;       // Тут может быть ошибка, если мы примим низкий уровень за правильный ответ
+    // Получаем номер пина
+    const platform_gpio_t *gpio = context;
+    return gpio_get(gpio->pin);
+}
+
+// Блокирующее ожидание времени в мс (10-3)
+static void platform_delay_ms(void *context, uint32_t ms) {
+    (void)context;
+    sleep_ms(ms);
+}
+
+// Количество времени в ms, которые прошли с запуска системы
+static uint64_t platform_now_ms(void *context) {
+    (void)context;
+    return time_us_64() / 1000u;
+}
+
+// Количество времени в ms, которые прошли с запуска системы
+static uint64_t platform_now_us(void *context) {
+    (void)context;
+    return time_us_64();
+}
+
+// Вызов аппаратной функции чтения в буфер заданного количества из устройства (spi0 например)
+static size_t platform_spi_read(void *context, uint8_t *buffer, size_t length) {
+    // Считывам ответ из протокола, context = spi0 или spi1
+    return (size_t)spi_read_blocking(context, 0x00, buffer, length);
+}
+
+// Вызов аппаратной функции записи буфера заданного размера в устройство (spi0 например)
+static size_t platform_spi_write(void *context, const uint8_t *data, size_t size) {
+    // Передача данных по протоколу, context = spi0 или spi1 (data например 0xD0)
+    return (size_t)spi_write_blocking(context, data, size);
+}
+
+
+// Инициализация, настраивает выводы под протокол spi
+static void f_spi_init(void) {
+    // Инициализация протокола spi0
+    spi_init(spi0, PLATFORM_SPI_HZ);
+    // Настройка выводов пина GPIO на аппаратный интерфейс (периферию), переключает режим работы
+    gpio_set_function(PLATFORM_MISO_PIN, GPIO_FUNC_SPI);
+    gpio_set_function(PLATFORM_SCK_PIN , GPIO_FUNC_SPI);
+    gpio_set_function(PLATFORM_MOSI_PIN, GPIO_FUNC_SPI);
+    // программно включает внутренний подтягивающий резистор к земле (к контакту GND) для указанного пина GPIO
+    gpio_pull_down(PLATFORM_MISO_PIN);
+
+    // Инициализация протокола spi (spi_pif_t)
+    pif.spi.context = spi0;
+    pif.spi.read = platform_spi_read;
+    pif.spi.write = platform_spi_write;
+
+    // Настройка (инициализация) выводов gpio
+    //                 Функции       , инфа о выводе      , номер пина            , направление, уровень на выходе, подтяжка
+    platform_init_gpio(&pif.cs       , &platform.cs       , PLATFORM_CS_PIN       , GPIO_OUT, true , PLATFORM_GPIO_PULL_DISABLE);
+    platform_init_gpio(&pif.dc       , &platform.dc       , PLATFORM_DC_PIN       , GPIO_OUT, false, PLATFORM_GPIO_PULL_DISABLE);
+    platform_init_gpio(&pif.reset    , &platform.reset    , PLATFORM_RESET_PIN    , GPIO_OUT, true , PLATFORM_GPIO_PULL_DISABLE);
+    platform_init_gpio(&pif.backlight, &platform.backlight, PLATFORM_BACKLIGHT_PIN, GPIO_OUT, false, PLATFORM_GPIO_PULL_DISABLE);
+}
+/// TASK 4.3.1 /// bme-display /// END ///
+/// ILI9341 /// END ///
+
+
+/// TIME /// BEGIN ///
+// Инициализая работы со временем
+static void f_time_init(void) {
+    // Блокирующее ожидание времени в мс (10-3)
+    pif.time.delay_ms = platform_delay_ms;
+    // Количество времени в ms, которые прошли с запуска системы
+    pif.time.now_ms   = platform_now_ms;
+    // Количество времени в us, которые прошли с запуска системы
+    pif.time.now_us   = platform_now_us;
+}
+/// TIME /// END ///
+
+
+/// LED /// BEGIN ///
 // Вывод светодиода GPI0
 #define LED_PIN 0
 
@@ -36,20 +217,29 @@ static void f_led_init(void) {
     #endif                              
 
     // Initialisation GPIO
-    gpio_init(LED_PIN);                 // инициализируем пин светодиода
-    gpio_set_dir(LED_PIN, GPIO_OUT);    // настраиваем пин светодиода на выход
+    // gpio_init(LED_PIN);                 // инициализируем пин светодиода
+    // gpio_set_dir(LED_PIN, GPIO_OUT);    // настраиваем пин светодиода на выход
+
+    // Настройка (инициализация) выводов gpio
+    //                 Функции , инфа о выводе, номер пина, направление, уровень на выходе, подтяжка
+    platform_init_gpio(&pif.led, &platform.led, LED_PIN , GPIO_OUT, false, PLATFORM_GPIO_PULL_DISABLE);
 }
 
 // включить светодиод
 void platform_led_set(bool on) {
-    gpio_put(LED_PIN, on);
+    // Напряму в регистр
+    //gpio_put(LED_PIN, on);
     
     // pico_w //   
     #if defined(CYW43_WL_GPIO_LED_PIN)
     cyw43_arch_gpio_put(CYW43_WL_GPIO_LED_PIN, on);
     #endif
+
+    // Установить значение уровня светодиода через интерфейс
+    pif.led.set(pif.led.context, on);
 }
 /// LED /// END ///
+
 
 
 /// BME280 /// START ///
@@ -129,7 +319,6 @@ void platform_bme_log(void *interface, const char *message) {
 }
 /// TASK 4.2.1 /// bme-read /// END ///
 
-
 /// TASK 4.2.2 /// bme-write /// BEGIN ///
 // Записать данные (data) размером (size) в регистр (reg)
 bool platform_bme_write(void *interface, uint8_t reg, const uint8_t *data, size_t size) {
@@ -193,134 +382,6 @@ uint64_t platform_time_us(void *interface) {
 
 
 
-/// TASK 4.3.1 /// bme-display /// BEGIN ///
-/// ILI9341 /// START ///
-// выводы для дисплея ILI9341
-#define PLATFORM_MISO_PIN 16
-#define PLATFORM_CS_PIN 17
-#define PLATFORM_SCK_PIN 18
-#define PLATFORM_MOSI_PIN 19
-#define PLATFORM_DC_PIN 20
-#define PLATFORM_RESET_PIN 21
-#define PLATFORM_BACKLIGHT_PIN 22
-// частота 10МГц
-#define PLATFORM_SPI_HZ 10000000
-
-// Состояния выводов PLATFORM_GPIO
-typedef enum {
-    PLATFORM_GPIO_PULL_DISABLE = 0,
-    PLATFORM_GPIO_PULL_UP = 1,
-    PLATFORM_GPIO_PULL_DOWN = 2,
-} platform_gpio_pull_t;
-
-
-typedef struct {
-    uint pin;
-    int dir;
-    bool init_level;
-    platform_gpio_pull_t pull;
-} platform_gpio_t;
-
-typedef struct {
-    platform_gpio_t cs;
-    platform_gpio_t dc;
-    platform_gpio_t reset;
-    platform_gpio_t backlight;
-} platform_t;
-
-static pif_t pif = {0};
-static platform_t platform = {0};
-
-static void platform_gpio_set(void *context, bool high);
-static bool platform_gpio_get(void *context);
-
-static bool platform_init_gpio(gpio_pif_t *gpio_pif, platform_gpio_t *gpio,
-                               uint pin, int dir, bool init_level,
-                               platform_gpio_pull_t pull)
-{
-    if (pin >= NUM_BANK0_GPIOS)
-        return false;
-
-    *gpio = (platform_gpio_t){
-        .pin = pin,
-        .dir = dir,
-        .init_level = init_level,
-        .pull = pull,
-    };
-
-    gpio_init(pin);
-    gpio_set_pulls(pin, pull == PLATFORM_GPIO_PULL_UP, pull == PLATFORM_GPIO_PULL_DOWN);
-    if (dir == GPIO_OUT)
-        gpio_put(pin, init_level);
-    gpio_set_dir(pin, dir);
-
-    gpio_pif->context = gpio;
-    gpio_pif->get = platform_gpio_get;
-    gpio_pif->set = platform_gpio_set;
-
-    return true;
-}
-
-static void platform_gpio_set(void *context, bool high) {
-    if (context == NULL)
-        return;
-
-    const platform_gpio_t *gpio = context;
-    gpio_put(gpio->pin, high);
-}
-
-static bool platform_gpio_get(void *context) {
-    if (context == NULL)
-        return false;
-
-    const platform_gpio_t *gpio = context;
-    return gpio_get(gpio->pin);
-}
-
-static void platform_delay_ms(void *context, uint32_t ms) {
-    (void)context;
-    sleep_ms(ms);
-}
-
-static uint64_t platform_now_ms(void *context) {
-    (void)context;
-    return time_us_64() / 1000u;
-}
-
-static size_t platform_spi_read(void *context, uint8_t *buffer, size_t length) {
-    return (size_t)spi_read_blocking(context, 0, buffer, length);
-}
-
-static size_t platform_spi_write(void *context, const uint8_t *data, size_t size) {
-    return (size_t)spi_write_blocking(context, data, size);
-}
-
-
-// Инициализация, настраивает выводы под протокол spi
-static void f_spi_init(void) {
-    spi_init(spi0, PLATFORM_SPI_HZ);
-    gpio_set_function(PLATFORM_MISO_PIN, GPIO_FUNC_SPI);
-    gpio_set_function(PLATFORM_SCK_PIN, GPIO_FUNC_SPI);
-    gpio_set_function(PLATFORM_MOSI_PIN, GPIO_FUNC_SPI);
-    gpio_pull_down(PLATFORM_MISO_PIN);
-
-    pif.spi.context = spi0;
-    pif.spi.read = platform_spi_read;
-    pif.spi.write = platform_spi_write;
-
-    platform_init_gpio(&pif.cs, &platform.cs, PLATFORM_CS_PIN, GPIO_OUT, true, PLATFORM_GPIO_PULL_DISABLE);
-    platform_init_gpio(&pif.dc, &platform.dc, PLATFORM_DC_PIN, GPIO_OUT, false, PLATFORM_GPIO_PULL_DISABLE);
-    platform_init_gpio(&pif.reset, &platform.reset, PLATFORM_RESET_PIN, GPIO_OUT, true, PLATFORM_GPIO_PULL_DISABLE);
-    platform_init_gpio(&pif.backlight, &platform.backlight, PLATFORM_BACKLIGHT_PIN, GPIO_OUT, false, PLATFORM_GPIO_PULL_DISABLE);
-
-    pif.time.delay_ms = platform_delay_ms;
-    pif.time.now_ms = platform_now_ms;
-}
-/// TASK 4.3.1 /// bme-display /// END ///
-/// ILI9341 /// END ///
-
-
-
 // запускает стандартный ввод-вывод и настраивает выводы
 // заполняет данные протокола pif
 pif_t *platform_init(void) {
@@ -332,6 +393,9 @@ pif_t *platform_init(void) {
 
     // Инициализация, настраивает вывод на выход и гасит/зажигает светодиод
     f_led_init();
+
+    // Инициализая работы со временем
+    f_time_init();
 
     // обязательно для работы com-порта
     stdio_init_all();
