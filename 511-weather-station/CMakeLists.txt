@@ -44,14 +44,14 @@ add_compile_definitions(PICO_STDIO_USB_STDOUT_TIMEOUT_US=10000)
 #   Если терминал не читает строки, вывод не задержит суперцикл надолго.
 
 # libs лежит вне папки проекта: второй аргумент задаёт каталог сборки
-# add_subdirectory(../libs ${CMAKE_BINARY_DIR}/libs)      # подключение папок библиотеки (../libs/CMakeLists.txt)
+add_subdirectory(../libs ${CMAKE_BINARY_DIR}/libs)      # подключение папок библиотеки (../libs/CMakeLists.txt)
 # Подключение каждой библиотеке по отдельности
 # add_subdirectory(../libs/bme280-driver bme280-driver)             # библиотека драйвера датчика BME280
-add_subdirectory(../libs/interfaces interfaces)                     # библиотека интерфеса mif и pif
-add_subdirectory(../libs/stdio-text-protocol stdio-text-protocol)   # библиотека текстового протокола по usb
-add_subdirectory(../libs/api api)                                   # библиотека работы с командами (связь текста и обработчика)
-add_subdirectory(../libs/ili9341 ili9341)                           # библиотека драйвера экрана ILI9341
-add_subdirectory(../libs/display display)                           # библиотека функций работы с дисплеем
+# add_subdirectory(../libs/interfaces interfaces)                     # библиотека интерфеса mif и pif
+# add_subdirectory(../libs/stdio-text-protocol stdio-text-protocol)   # библиотека текстового протокола по usb
+# add_subdirectory(../libs/api api)                                   # библиотека работы с командами (связь текста и обработчика)
+# add_subdirectory(../libs/ili9341 ili9341)                           # библиотека драйвера экрана ILI9341
+# add_subdirectory(../libs/display display)                           # библиотека функций работы с дисплеем
 
 
 
@@ -81,7 +81,7 @@ target_link_libraries(platform PUBLIC
 target_link_libraries(platform PRIVATE
     # pico_stdlib           # основная библиотека SDK   # раньше эта библиотека была в PRIVATE
     hardware_spi            # подключение библиотеки протокола spi
-    # hardware_i2c          # подключение библиотеки протокола i2c
+    hardware_i2c            # подключение библиотеки протокола i2c
     # pico_multicore        # подключение второго ядра (мультизадачность)
     # pico_i2c_slave        # подключение протокола i2c на ведомом устройстве
     # pico_cyw43_arch_none  # pico_w #  # we need Wifi to access the GPIO, but we don't need anything else
@@ -106,6 +106,7 @@ target_include_directories(middleware PUBLIC
 target_link_libraries(middleware PUBLIC 
     ili9341             # подключение библиотеки драйвера датчика ILI9341
     display             # подключение библиотека функций работы с дисплеем
+    bme280_driver       # подключение библиотеки драйвера датчика BME280
 ) # п4.3.1
 ### MIDDLEWARE ### END ###
 
@@ -146,7 +147,9 @@ add_executable(${PROJECT_NAME}
     main.c                              # стартовый файл приложения
     api-callbacks.c                     # команды и вызов обработчиков (printf)
     api-parser/api-parser.c             # не знаю зачем это, но скорее всего для обработки текстовых команд
-    ui/ui.c                             # хрень какая-то, нет объяснения, что это
+    ui/ui.c                             # проверка работы протоколов, тестовый запуск основных задач прибора
+    clock/clock.c                       # модуль приема (установки) и вывода времени на приборе
+    weather/weather.c                   # модуль работы с датчиком BME280 и передачи информации на экран
 )
 
 # С какими библиотеками. Тоже типовая: указать, на что опирается ваш код.

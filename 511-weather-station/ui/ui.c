@@ -418,3 +418,8 @@ bool ui_init(ui_t *ui, const display_mif_t *display, const char *github_username
 }
 
 
+/// ТЕОРИЯ /// п5.1.1 ///
+//  Выводит название курса и имя пользователя при запуске. 
+//  Обновляет поля измерений и, если добавлены часы, поле даты и времени. 
+//  Рисует через libs/display и display_mif_t из ТЗ 4.3.
+
