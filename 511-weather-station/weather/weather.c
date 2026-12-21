@@ -1,6 +1,6 @@
 #include "weather/weather.h"
 
-#include "bme280-driver.h"
+#include "bme280-driver/bme280-driver.h"
 
 // Переводит значения из исходных в градусы цельсия, мм ртутного столба и влажность в %
 // int32_t temperature_centi_c;  /**< Сотые доли градуса Цельсия. */

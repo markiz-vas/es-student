@@ -15,18 +15,13 @@
 
 // запускает стандартный ввод-вывод и настраивает выводы
 // pif_t - структура с данными об интерфейсах из библиотек pif
-pif_t *platform_init(void);
+pif_t *platform_init(uint8_t address);
 
 // включить светодиод
 void platform_led_set(bool on);
 
 
 /// TASK 4.2.1 /// bme-read /// BEGIN ///
-// Хранит адрес датчика (0x76)
-typedef struct {
-    uint8_t address;
-} platform_bme_bus_t;
-
 // Прочитать регистр или блок.
 bool platform_bme_read(void *interface, uint8_t reg, uint8_t *buffer, size_t length);
 // Вывести сообщение за ограниченное время.

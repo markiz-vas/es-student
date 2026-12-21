@@ -29,25 +29,68 @@
 // Для печати uint32_t через макрос PRIu32
 #include <inttypes.h>
 
-
-// заголовочный файл драйвера датчика BME280
-// #include "bme280-driver/bme280-driver.h" // правильный путь к библиотеке
-#include "bme280-driver.h"                  // неправильный путь к библиотеке, но так в задании
-
 // Временное подключение датчика через platform.h
 // заголовочный файл Модуль работы с железом (gpio_, stdio_)
 #include "platform/platform.h"
 
 
-// Экземпляр датчика BME280 в api-callbacks.c
-static platform_bme_bus_t bus = {.address = 0x76};
-static bme280_t sensor = {
-    .interface = &bus,              // адрес датчика по протоколу i2c
-    .read = platform_bme_read,      // функция чтения (обратный вызов)
-    .log = platform_bme_log,        // функция лога (обратный вызов)
-    .write = platform_bme_write,    // функция записи (обратный вызов)
-    .time_us = platform_time_us     // функция времени (обратный вызов)
-};
+// Ссылка на структуру драйвера экрана ili9341
+// middleware_t Содержит ili9341_driver_t ili9341 и display_mif_t display;
+static const ili9341_driver_t *ili9341 = NULL;
+static const display_mif_t    *display = NULL;
+static const bme280_driver_t  *bme280  = NULL;
+
+// Инициализация драйвера ili9341 для протокольного уровня
+bool api_init(void *context) {
+    // pif_t        *pif        = platform_init();
+    // middleware_t *middleware = middleware_init(pif);
+    // Инициализация протокольного уровня в main.c
+    if (context == NULL) return false;
+
+    // Приведение типа и получения адреса данных драйвера ili9341_driver_t ili9341
+    const middleware_t *middleware = context;
+    ili9341 = &middleware->ili9341;
+
+    // Тестируем успешное подключение драйвера к нужному нам экрану ili9341
+    if (!ili9341_bus_test(ili9341)) {
+        return false;
+    }
+
+    // Указатель на интерфейс сохраняется после успешной проверки шины.
+    // Ссылка на интерфейс работы с дисплеем
+    display = &middleware->display;
+
+    // Приведение типа и получения адреса данных драйвера bme280_driver_t bme280
+    bme280 = &middleware->bme280;
+
+    // Тестируем успешное подключение драйвера к нужному нам датчику bme280
+    if (!bme280_bus_test(bme280)) {
+        return false;
+    }
+
+
+    return true;
+}
+
+
+
+
+
+
+
+
+
+
+
+// // Экземпляр датчика BME280 в api-callbacks.c
+// static interface_bus_t bus = {.address = 0x76};
+// static bme280_t sensor = {
+//     .interface = &bus,              // адрес датчика по протоколу i2c
+//     .read    = platform_bme_read,   // функция чтения (обратный вызов)
+//     .log     = platform_bme_log,    // функция лога (обратный вызов)
+//     .write   = platform_bme_write,  // функция записи (обратный вызов)
+//     .time_us = platform_time_us     // функция времени (обратный вызов)
+// };
 
 // Переменные для телеметрии датчика давления
 static uint32_t period_bme_ms = 0;  // Период опроса   (мс, милисекунды, 10-3)
@@ -232,6 +275,9 @@ static void bme_init(const command_t *command) {
         return; // ошибка
     } 
 
+    // Значение нового адреса
+    uint8_t address_new = bme280->i2c->address;
+
     // Если нет аргументов (argc == 1), то адрес bus.address = 0x76
     // Если есть аргумент [address], то после его проверки bus.address = read_address()
     if (command->argc == 1) {
@@ -244,17 +290,17 @@ static void bme_init(const command_t *command) {
             return; // ошибка
         }
         // Сохраняем адрес
-        bus.address = address;
+        address_new = address;
     } 
 
     // test
     //printf("bme: addr 0x%02X\n", bus.address);
 
     // Инициализация драйвера i2c для BME280
-    status = bme280_init(&sensor);
+    status = bme280_driver_init(bme280, address_new);
 
     // Индикация _init и ready
-    platform_led_set(sensor._init && sensor.ready);
+    platform_led_set(bme280->sensor._init && bme280->sensor.ready);
 
     // Вывод статуса
     printf("%s\n", status_name(status));
@@ -273,10 +319,11 @@ static void bme_id(const command_t *command) {
     // Если нет аргументов
     if (command->argc == 0) {
         // Проверка id
-        status = bme280_check_id(&sensor);
+        status = bme280_check_id(&bme280->sensor);
+        
 
         // Индикация _init и ready
-        platform_led_set(sensor._init && sensor.ready);
+        platform_led_set(bme280->sensor._init && bme280->sensor.ready);
     }
 
 
@@ -322,10 +369,10 @@ static void read_regs(const command_t *command) {
     uint8_t buffer[MAX_BUFFER];
 
     // Чтение значений в буфер
-    status = bme280_read_reg(&sensor, reg, buffer, count);
+    status = bme280_read_reg(&bme280->sensor, reg, buffer, count);
 
     // Индикация _init и ready
-    platform_led_set(sensor._init && sensor.ready);
+    platform_led_set(bme280->sensor._init && bme280->sensor.ready);
 
     // Печать статуса (без перевода строки)
     printf("%s", status_name(status));
@@ -376,10 +423,10 @@ static void write_reg(const command_t *command) {
     }
 
     // Чтение значений в буфер
-    status = bme280_write_reg(&sensor, reg, value);
+    status = bme280_write_reg(&bme280->sensor, reg, value);
 
     // Индикация _init и ready
-    platform_led_set(sensor._init && sensor.ready);
+    platform_led_set(bme280->sensor._init && bme280->sensor.ready);
 
     // Печать статуса
     printf("%s\n", status_name(status));
@@ -400,10 +447,10 @@ static void bme_raw(const command_t *command) {
     // Если нет аргументов
     if (command->argc == 0) {
         // Измерение в кодах АЦП
-        status = bme280_measure_raw(&sensor, &raw);
+        status = bme280_measure_raw(&bme280->sensor, &raw);
 
         // Индикация _init и ready
-        platform_led_set(sensor._init && sensor.ready);
+        platform_led_set(bme280->sensor._init && bme280->sensor.ready);
     }
 
     // Вывод статуса (без перевода строки)
@@ -472,10 +519,10 @@ static void measure(const command_t *command) {
     // if (command->argc == 1) {
     if (flag) {
         // Измерение в кодах АЦП
-        status = bme280_measure(&sensor, &sample);
+        status = bme280_measure(&bme280->sensor, &sample);
 
         // Индикация _init и ready
-        platform_led_set(sensor._init && sensor.ready);
+        platform_led_set(bme280->sensor._init && bme280->sensor.ready);
     }
 
     // Печать результата
@@ -544,13 +591,13 @@ void tm_bme280_handle(void) {
     bme280_status_t status = BME280_OK;
     // Необходимо Инициализировать датчик?
     if (telemetry_needs_init_bme)
-        status = bme280_init(&sensor);
+        status = bme280_driver_init(bme280, bme280->i2c->address);
     
     // Структура с данными
     bme280_sample_t sample;
     // Опрос датчика (получение результатов)
     if (status == BME280_OK)
-        status = bme280_measure(&sensor, &sample);
+        status = bme280_measure(&bme280->sensor, &sample);
 
     // Если статус неудача, то на следующем опросе телеметрии инициализация датчика
     telemetry_needs_init_bme = status != BME280_OK;
@@ -560,7 +607,7 @@ void tm_bme280_handle(void) {
     print_sample(status, &sample);
 
     // Индикация _init и ready
-    platform_led_set(sensor._init && sensor.ready);
+    platform_led_set(bme280->sensor._init && bme280->sensor.ready);
 
     /// ТЕОРИЯ /// п4.2.4 ///
     //  Следующий срок назначается от текущего времени до обращения к датчику. 
@@ -573,35 +620,6 @@ void tm_bme280_handle(void) {
 
 
 /// TASK 4.3.1 /// bme-display /// BEGIN ///
-
-// Ссылка на структуру драйвера экрана ili9341
-// middleware_t Содержит ili9341_driver_t ili9341 и display_mif_t display;
-static const ili9341_driver_t *ili9341 = NULL;
-static const display_mif_t    *display = NULL;
-
-// Инициализация драйвера ili9341 для протокольного уровня
-bool api_init(void *context) {
-    // pif_t        *pif        = platform_init();
-    // middleware_t *middleware = middleware_init(pif);
-    // Инициализация протокольного уровня в main.c
-    if (context == NULL) return false;
-
-    // Приведение типа и получения адреса данных драйвера ili9341_driver_t ili9341
-    const middleware_t *middleware = context;
-    ili9341 = &middleware->ili9341;
-
-    // Тестируем успешное подключение драйвера к нужному нам экрану ili9341
-    if (!ili9341_bus_test(ili9341)) {
-        return false;
-    }
-
-    // Указатель на интерфейс сохраняется после успешной проверки шины.
-    // Ссылка на интерфейс работы с дисплеем
-    display = &middleware->display;
-
-    return true;
-}
-
 // Версия программы (название проекта, херня а не команда)
 static void version_command(const command_t *command) {
     // Без аргументов

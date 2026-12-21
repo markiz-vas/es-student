@@ -17,6 +17,10 @@
 #include <string.h>
 
 
+
+
+
+
 /// LED /// pico_w /// BEGIN ///
 // Pico W devices use a GPIO on the WIFI chip for the LED,
 // so when building for Pico W, CYW43_WL_GPIO_LED_PIN will be defined // pico_w //
@@ -176,8 +180,8 @@ static void f_spi_init(void) {
 
     // Инициализация протокола spi (spi_pif_t)
     pif.spi.context = spi0;
-    pif.spi.read = platform_spi_read;
-    pif.spi.write = platform_spi_write;
+    pif.spi.read    = platform_spi_read;
+    pif.spi.write   = platform_spi_write;
 
     // Настройка (инициализация) выводов gpio
     //                 Функции       , инфа о выводе      , номер пина            , направление, уровень на выходе, подтяжка
@@ -255,13 +259,115 @@ enum {
     BUS_BAUD        = 100000    // 100 кГц.
 };
 
+
+// Прочитать регистр или блок.
+// typedef bool (*i2c_pif_read_t) (void *context, uint8_t reg, uint8_t *buffer, size_t length);
+bool platform_i2c_read(void *context, uint8_t reg, uint8_t *buffer, size_t length) {
+    // Структура с интерфейсом шины (i2c_pif_t.address)
+    const i2c_pif_t *i2c = context;
+    // Расчет метки времени, которая будет через I2C_TIMEOUT_US
+    absolute_time_t deadline = make_timeout_time_us(I2C_TIMEOUT_US);
+    // Читаем регистр
+    if (i2c_write_blocking_until(i2c->context, i2c->address, &reg, 1, true, deadline) != 1)
+        return false;
+    // Читаем данные в буфер
+    return i2c_read_blocking_until(i2c->context, i2c->address, buffer, length, false, deadline) == (int)length;
+
+    /// ТЕОРИЯ ///
+    // make_timeout_time_us - рассчитать абсолютную метку времени 
+    //  (в специальном формате absolute_time_t), 
+    //  которая будет через заданное количество микросекунд от текущего момента.
+    // make_timeout_time_us принимает один параметр — us (тип uint64_t), 
+    //  который указывает, сколько микросекунд нужно добавить к текущему времени
+    
+    // i2c_write_blocking_until — позволяет отправить на ведомое устройство по шине I2C 
+    //  блок-схему из нескольких байтов 
+    //  и при этом заблокировать выполнение программы до определённого момента времени
+
+    // int res = i2c_write_blocking_until(i2c_inst_t *i2c, uint8_t addr, 
+    //                                  const uint8_t *src, size_t len, 
+    //                                  bool nostop, absolute_time_t until);
+    // Параметры:
+    //  i2c — указатель на экземпляр I2C (обычно i2c0 или i2c1).
+    //  addr — 7-битный адрес ведомого устройства на шине.
+    //  src — указатель на буфер с данными для передачи.
+    //  len — количество байтов в буфере src.
+    //  nostop — если true, мастер не выпускает стоп-сигнал в конце передачи, 
+    //      удерживая шину для следующей операции 
+    //      (вместо этого будет отправлен повторный старт — Restart).
+    //  until — абсолютное время, 
+    //      до которого функция будет ждать завершения всей транзакции.
+    //  res - Возвращаемое значение:
+    //      Количество успешно переданных байтов.
+    //      PICO_ERROR_GENERIC, если ведомое устройство не откликнулось на адрес (возможно, его нет на шине).
+    //      PICO_ERROR_TIMEOUT, если истекло время ожидания.
+}
+
+
+// Записать данные (data) размером (size) в регистр (reg)
+// typedef bool (*i2c_pif_write_t)(void *context, uint8_t reg, const uint8_t *data, size_t size);
+bool platform_i2c_write(void *context, uint8_t reg, const uint8_t *data, size_t size) {
+    // Структура с интерфейсом шины (i2c_pif_t.address)
+    const i2c_pif_t *i2c = context;
+    // Размер буфера (reg + 256)
+    uint8_t bytes[257];
+    // Размер для записи от 1 до 256
+    if (size == 0 || size > sizeof bytes - 1) return false;
+
+    // По нулевому адресу буфера находится номер регистра
+    bytes[0] = reg;
+    // копирует определённое количество байт из одной области памяти в другую
+    memcpy(bytes + 1, data, size);
+
+    // Запись по протоколу i2c, ограниченную по времени. true - весь буфер успешно передан
+    return i2c_write_timeout_us(i2c->context, i2c->address, bytes, size + 1, false, I2C_TIMEOUT_US) == (int)(size + 1);
+
+    /// ТЕОРИЯ ///                                
+    // Функция i2c_write_timeout_us в Raspberry Pi Pico — 
+    //  это инструмент для записи данных на устройство по интерфейсу I2C 
+    //  с возможностью задать таймаут (ограничение по времени).
+    // Важный нюанс: таймаут, заданный в timeout_us, делится на количество байтов (len), 
+    //  и для каждого отдельного байта устанавливается свой таймаут. 
+    //  Если передача какого-либо байта не укладывается в отведённое время, функция сразу вернёт ошибку.
+
+    // int res = i2c_write_timeout_us(i2c_inst_t *i2c, uint8_t addr, uint8_t *src, 
+    //                                size_t len, bool nostop, uint timeout_us);
+    // Параметры:
+    //  i2c — указатель на экземпляр I2C (обычно i2c0 или i2c1).
+    //  addr — 7-битный адрес устройства, куда производится запись.
+    //  src — указатель на данные, которые нужно отправить.
+    //  len — длина данных в байтах.
+    //  nostop — если true, мастер не генерирует стоп-сигнал в конце передачи, удерживая шину. 
+    //      Следующий обмен начнётся с повторного старта (restart).
+    //  timeout_us — максимальное время ожидания завершения транзакции в микросекундах.
+    //  res - Возвращаемое значение:
+    //      Количество успешно записанных байтов.
+    //      PICO_ERROR_GENERIC — если адрес не был подтверждён (устройство отсутствует).
+    //      PICO_ERROR_TIMEOUT — если произошёл таймаут.
+
+    /// ТЕОРИЯ /// п4.1.1 ///
+    //  При записи номер регистра и значение уходят за одно обращение. 
+    //  При чтении nostop = true оставляет шину занятой после передачи номера. 
+    //  Следующий вызов начинает чтение с повторного START и заканчивает его через STOP
+
+    /// ТЕОРИЯ /// п4.2.2 ///
+    //  Запись передаёт номер регистра и байты данных за одно обращение. 
+}
+
+
 // Инициализация, настраивает выводы под протокол i2c
-static void f_i2c_init(void) {
+static void f_i2c_init(uint8_t address) {
     i2c_init(i2c0, BUS_BAUD);   //инициализирует аппаратный блок I2C0
     gpio_disable_pulls(I2C0_SDA_PIN);   
     gpio_set_function (I2C0_SDA_PIN, GPIO_FUNC_I2C);   // SDA
     gpio_disable_pulls(I2C0_SCL_PIN);
     gpio_set_function (I2C0_SCL_PIN, GPIO_FUNC_I2C);   // SCL
+
+    // Инициализация протокола i2c (i2c_pif_t)
+    pif.i2c.address = address;              // Адрес Датчика
+    pif.i2c.context = i2c0;                 // Протокол
+    pif.i2c.read    = platform_i2c_read;    // функция чтения
+    pif.i2c.write   = platform_i2c_write;   // Функция записи
 
     /// ТЕОРИЯ ///
     // gpio_disable_pulls - отключает внутренние подтягивающие (pull-up) 
@@ -273,7 +379,7 @@ static void f_i2c_init(void) {
 // Прочитать регистр или блок.
 bool platform_bme_read(void *interface, uint8_t reg, uint8_t *buffer, size_t length) {
     // Структура с интерфейсом шины (bus.address)
-    const platform_bme_bus_t *bus = interface;
+    const interface_bus_t *bus = interface;
     // Расчет метки времени, которая будет через I2C_TIMEOUT_US
     absolute_time_t deadline = make_timeout_time_us(I2C_TIMEOUT_US);
     // Читаем регистр
@@ -323,7 +429,7 @@ void platform_bme_log(void *interface, const char *message) {
 // Записать данные (data) размером (size) в регистр (reg)
 bool platform_bme_write(void *interface, uint8_t reg, const uint8_t *data, size_t size) {
     // Структура с интерфейсом шины (bus.address)
-    const platform_bme_bus_t *bus = interface;
+    const interface_bus_t *bus = interface;
     // Размер буфера (reg + 256)
     uint8_t bytes[257];
     // Размер для записи от 1 до 256
@@ -384,12 +490,12 @@ uint64_t platform_time_us(void *interface) {
 
 // запускает стандартный ввод-вывод и настраивает выводы
 // заполняет данные протокола pif
-pif_t *platform_init(void) {
+pif_t *platform_init(uint8_t address) {
     // Инициализация, настраивает выводы под протокол spi
     f_spi_init();
 
     // Инициализация, настраивает выводы под протокол i2c
-    f_i2c_init();
+    f_i2c_init(address);
 
     // Инициализация, настраивает вывод на выход и гасит/зажигает светодиод
     f_led_init();

@@ -106,7 +106,9 @@ target_include_directories(middleware PUBLIC
 target_link_libraries(middleware PUBLIC 
     ili9341             # подключение библиотеки драйвера датчика ILI9341
     display             # подключение библиотека функций работы с дисплеем
-    bme280_driver       # подключение библиотеки драйвера датчика BME280
+    # bme280_driver     # подключение библиотеки драйвера датчика BME280
+    bme280_driver_pif   # подключение библиотеки драйвера датчика BME280 с шиной и i2c интерфейсом
+
 ) # п4.3.1
 ### MIDDLEWARE ### END ###
 

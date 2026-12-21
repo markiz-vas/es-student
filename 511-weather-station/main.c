@@ -31,9 +31,15 @@ int main(void) {
     // ведь и print_f() на месте, и канал формально существует,
     // просто он не попал в образ или не был включён.
 
-    // ссылка на протоколы pif и mif
-    pif_t        *pif        = platform_init();
-    middleware_t *middleware = middleware_init(pif);
+    // По умолчанию подключаемся к датчику bme280 по адресу 0x76
+    uint8_t address_bme280 = 0x76;
+
+    // ссылка на протоколы pif и mif + создание объектов (экземпляров драйверов)
+    pif_t        *pif        = platform_init(address_bme280);
+    middleware_t *middleware = middleware_init(pif, platform_time_us, platform_bme_log);
+
+    // // Передать функцию обратного вызова для вывода лога
+    // bme280_set_log(&middleware->bme280, platform_bme_log);
 
     /// ТЕОРИЯ /// п4.3.1 ///
     //  Платформа настраивает SPI0 в режиме 0 с частотой 10 МГц, 
@@ -54,7 +60,7 @@ int main(void) {
     /// ТЕОРИЯ /// п4.3.1 ///
     // После вывода полос api_init получает тот же объект внутри middleware.
 
-    // Инициализация протокольного интерфейса текстового протокола
+    // Передаём в api-calbacks ссылки на экземпляры устройств
     api_init(middleware); 
     
     // text-protocol //
@@ -62,7 +68,9 @@ int main(void) {
     stdio_text_protocol_init();
 
     // Включить светодиод 1 (true - датчик BME280 подключен)
-    platform_led_set(false);
+    // Индикация _init и ready
+    platform_led_set(middleware->bme280.sensor._init && middleware->bme280.sensor.ready);
+
 
 
     // Бесконечный цикл (Суперцикл) - это обязательное условие,
