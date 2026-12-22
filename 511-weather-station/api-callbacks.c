@@ -38,7 +38,7 @@
 // middleware_t Содержит ili9341_driver_t ili9341 и display_mif_t display;
 static const ili9341_driver_t *ili9341 = NULL;
 static const display_mif_t    *display = NULL;
-static const bme280_driver_t  *bme280  = NULL;
+static       bme280_driver_t  *bme280  = NULL;
 
 // Инициализация драйвера ili9341 для протокольного уровня
 bool api_init(void *context) {
@@ -61,7 +61,8 @@ bool api_init(void *context) {
     display = &middleware->display;
 
     // Приведение типа и получения адреса данных драйвера bme280_driver_t bme280
-    bme280 = &middleware->bme280;
+    middleware_t *middleware2 = context;
+    bme280 = &middleware2->bme280;
 
     // Тестируем успешное подключение драйвера к нужному нам датчику bme280
     if (!bme280_bus_test(bme280)) {
@@ -79,18 +80,6 @@ bool api_init(void *context) {
 
 
 
-
-
-
-// // Экземпляр датчика BME280 в api-callbacks.c
-// static interface_bus_t bus = {.address = 0x76};
-// static bme280_t sensor = {
-//     .interface = &bus,              // адрес датчика по протоколу i2c
-//     .read    = platform_bme_read,   // функция чтения (обратный вызов)
-//     .log     = platform_bme_log,    // функция лога (обратный вызов)
-//     .write   = platform_bme_write,  // функция записи (обратный вызов)
-//     .time_us = platform_time_us     // функция времени (обратный вызов)
-// };
 
 // Переменные для телеметрии датчика давления
 static uint32_t period_bme_ms = 0;  // Период опроса   (мс, милисекунды, 10-3)
@@ -320,7 +309,7 @@ static void bme_id(const command_t *command) {
     if (command->argc == 0) {
         // Проверка id
         status = bme280_check_id(&bme280->sensor);
-        
+
 
         // Индикация _init и ready
         platform_led_set(bme280->sensor._init && bme280->sensor.ready);

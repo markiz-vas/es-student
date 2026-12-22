@@ -71,6 +71,13 @@ int main(void) {
     // Индикация _init и ready
     platform_led_set(middleware->bme280.sensor._init && middleware->bme280.sensor.ready);
 
+    // Создаем пустую структуру
+    ui_t screen = {0};
+    // Инициализация (отрисовка) окна на дисплее
+    ui_init(&screen, &middleware->display, "markiz-vas");
+
+
+
 
 
     // Бесконечный цикл (Суперцикл) - это обязательное условие,

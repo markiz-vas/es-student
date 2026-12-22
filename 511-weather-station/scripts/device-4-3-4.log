@@ -3,7 +3,7 @@
 устройство: 2e8a:000a
 серийный номер: E6614104034E9E2F
 порт: COM3
-начало: 2026-12-21T05:41:39
+начало: 2026-12-21T21:24:15
    0.000 --> disp_test_bus
    0.000 <-- disp_test_bus
    0.000 <-- OK MADCTL 0x48 0xA8 RESTORED
@@ -32,9 +32,9 @@
    0.031 <-- disp_text 233 308 0xFFFFFF 0x000000 2
    0.031 <-- ERR_DISPLAY
    0.031 --> disp_text 233 294 0xFFFFFF 0x000000 AB
-   0.047 <-- disp_text 233 294 0xFFFFFF 0x000000 AB
-   0.047 <-- OK
-   0.047 --> disp_text 233 307 0xFFFFFF 0x000000 CD
+   0.031 <-- disp_text 233 294 0xFFFFFF 0x000000 AB
+   0.031 <-- OK
+   0.031 --> disp_text 233 307 0xFFFFFF 0x000000 CD
    0.047 <-- disp_text 233 307 0xFFFFFF 0x000000 CD
    0.047 <-- ERR_DISPLAY
    0.047 --> disp_text 0 0 0xFFFFFF 0x000000
