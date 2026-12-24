@@ -871,11 +871,26 @@ static void time_set(const command_t *command) {
         return;
     }
 
+    // Структура со временем
+    clock_datetime_t datetime = {0};
+    if (!api_parse_datetime(command, &datetime)) {
+        puts("ERR_ARGS");
+        return;
+    }
+
+    // Установка времени 
+    if (!clock_set(&datetime)) {
+        // Установка времени не удалась
+        datetime_status = TIME_NOT_INITIALIZED;
+        printf("%s\n", status_name_time(datetime_status)); // Печать статуса
+        return;
+    }
+
     // До первого успешного измерения и после сбоя датчика measure отвечает ERR_SENSOR
     // ERR_SENSOR
     
-    // Успешная инициализация таймера
-    //datetime_status = TIME_OK;
+    // Успешная инициализация часов
+    datetime_status = TIME_OK;
 
     // Должен быть ответ
     puts("OK");
@@ -939,8 +954,20 @@ void tm_datetime_handle(void) {
         printf("TM %s YYYY-MM-DD DN HH:MM:SS - datetime not initialise\n", status_name_time(datetime_status));
     } else {
         // Получение времени и даты
+        // Структура с данными времени
+        clock_datetime_t datetime_semple = {0};
+        // Получаем текущую дату (ошибка - выход)
+        if (!clock_get(&datetime_semple)) {
+            printf("TM %s YYYY-MM-DD DN HH:MM:SS - error clock_get()\n", status_name_time(datetime_status));
+        };
+
+        // Буферы для хранения даты и времени
+        char date_txt[16] = {0};
+        char time_txt[9] = {0};
+        // Преобразование времени
+        clock_format(&datetime_semple, date_txt, 16, time_txt, 9);
         // Печать значения
-        printf("TM %s YYYY-MM-DD DN HH:MM:SS - function is not write, sorry ^_^\n", status_name_time(datetime_status));
+        printf("TM %s %s %s\n", status_name_time(datetime_status), date_txt, time_txt);
     }
 }
 /// TASK 5.1.1 /// TIMER /// END ///

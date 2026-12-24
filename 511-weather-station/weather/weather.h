@@ -42,5 +42,7 @@ void weather_handle(void);
 // Возвращает структуру с последними измерениями
 weather_sample_t get_weather_measure(void);
 
+// 
+
 /// WEATHER /// END ///
     

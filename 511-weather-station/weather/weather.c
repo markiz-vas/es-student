@@ -6,6 +6,8 @@
 #include "ui/ui.h"
 // Интерфейс для работы с платформой
 #include "interfaces/pif.h"
+// Интерфейс работы с часами
+#include "clock/clock.h"
 
 
 // Переводит значения из исходных в градусы цельсия, мм ртутного столба и влажность в %
@@ -126,6 +128,9 @@ bool weather_init(void *ui, void *bme_sensor, void *pif_time, uint32_t period_ms
     // Тест Датчика
     if (!bme280_bus_test(bme280)) return false;
 
+    // Инициализация часов
+    clock_init(pif_time);
+
     // Установка периода
     // Сохраняем период
     period_weather_ms = period_ms;
@@ -166,14 +171,33 @@ void weather_handle(void) {
 
     // Отрисовка получившихся измерений
     ui_draw_measurements(screen_ui, &weather_sample);
+
+    // Структура с данными времени
+    clock_datetime_t datetime_semple = {0};
+    // Получаем текущую дату (ошибка - выход)
+    if (!clock_get(&datetime_semple)) return;
+
+    // Буферы для хранения даты и времени
+    char date_txt[16] = {0};
+    char time_txt[9] = {0};
+    // Преобразование времени
+    clock_format(&datetime_semple, date_txt, 16, time_txt, 9);
+
+    // Отрисовка часов 
+    if (!ui_draw_clock(screen_ui, date_txt, time_txt)) return;
 }
 
 // Возвращает структуру с последними измерениями
 weather_sample_t get_weather_measure(void) {
-//void get_weather_measure(weather_sample_t *out) {
-    //if (out == NULL) return;
-    //out = &weather_sample;
-    return weather_sample;
+    // Проверка на рабочее подключение к датчику
+    if (bme280->sensor._init && bme280->sensor.ready) {
+        // Возврат последних измерений
+        return weather_sample; 
+    }
+
+    // Возврат нулевых значений
+    weather_sample_t error_sample = {0};
+    return error_sample;
 }
 
 /// WEATHER /// END ///

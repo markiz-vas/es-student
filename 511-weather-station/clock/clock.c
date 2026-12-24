@@ -46,14 +46,14 @@ static void civil_from_days(int64_t days, clock_datetime_t *datetime)
     datetime->year = (uint16_t)(year_of_era + era * 400 + (month <= 2));
 }
 
-void clock_init(const time_pif_t *time)
-{
+// Инициализация времени (ссылка на структуру)
+void clock_init(const time_pif_t *time) {
     clock_time = time;
-    is_set = false;
+    is_set = false; // Время не определено
 }
 
-bool clock_set(const clock_datetime_t *datetime)
-{
+// Установить дату и время (возврат успех)
+bool clock_set(const clock_datetime_t *datetime) {
     if (clock_time == NULL || datetime == NULL ||
         datetime->year < 1970 || datetime->year > 9999 ||
         datetime->month < 1 || datetime->month > 12 ||
@@ -68,8 +68,8 @@ bool clock_set(const clock_datetime_t *datetime)
     return true;
 }
 
-bool clock_get(clock_datetime_t *datetime)
-{
+// Возврат текущей даты и времени (возврат успех)
+bool clock_get(clock_datetime_t *datetime) {
     if (!is_set || datetime == NULL)
         return false;
 
@@ -86,13 +86,10 @@ bool clock_get(clock_datetime_t *datetime)
     return true;
 }
 
-void clock_format(const clock_datetime_t *datetime, char *date, size_t date_size,
-                  char *time, size_t time_size)
-{
-    snprintf(date, date_size, "%02u.%02u.%04u %s", datetime->day, datetime->month,
-             datetime->year, weekdays[datetime->weekday]);
-    snprintf(time, time_size, "%02u:%02u:%02u", datetime->hour, datetime->minute,
-             datetime->second);
+// Преобразование даты и времени в текстовые переменные date and time
+void clock_format(const clock_datetime_t *datetime, char *date, size_t date_size, char *time, size_t time_size) {
+    snprintf(date, date_size, "%02u.%02u.%04u %s", datetime->day, datetime->month, datetime->year, weekdays[datetime->weekday]);
+    snprintf(time, time_size, "%02u:%02u:%02u", datetime->hour, datetime->minute, datetime->second);
 }
 
 
