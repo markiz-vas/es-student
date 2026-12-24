@@ -1,3 +1,4 @@
+// ui.h // рисует три блока цвета на экране + функции экрана метеостанции
 #include "ui.h"
 
 #include "display/display.h"
@@ -331,6 +332,7 @@ static bool draw_value(const display_mif_t *display, uint16_t y, const char *val
     return draw_text(display, NUMBER_X, y, text);
 }
 
+// Функция вывода данных о полученных характеристиках
 bool ui_draw_measurements(const ui_t *ui, const weather_sample_t *sample)
 {
     if (ui == NULL || ui->display == NULL)
@@ -367,6 +369,7 @@ bool ui_draw_measurements(const ui_t *ui, const weather_sample_t *sample)
     return draw_value(display, HUMIDITY_Y, value);
 }
 
+// Функция вывода часов
 bool ui_draw_clock(const ui_t *ui, const char *date, const char *time)
 {
     if (ui == NULL || ui->display == NULL)
@@ -386,6 +389,7 @@ bool ui_draw_clock(const ui_t *ui, const char *date, const char *time)
            draw_text(display, TEXT_RIGHT - time_width, y, time);
 }
 
+// Начальная загрузка экрана метеостанции
 bool ui_init(ui_t *ui, const display_mif_t *display, const char *github_username)
 {
     if (ui == NULL || display == NULL || github_username == NULL ||

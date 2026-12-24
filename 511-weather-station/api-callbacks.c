@@ -33,6 +33,9 @@
 // заголовочный файл Модуль работы с железом (gpio_, stdio_)
 #include "platform/platform.h"
 
+// weather.h // Интерфейс модуля метеостанции. Обращается к драйверам датчика bme280 и экрана ILI9341
+#include "weather/weather.h"
+
 
 // Ссылка на структуру драйвера экрана ili9341
 // middleware_t Содержит ili9341_driver_t ili9341 и display_mif_t display;
@@ -286,7 +289,8 @@ static void bme_init(const command_t *command) {
     //printf("bme: addr 0x%02X\n", bus.address);
 
     // Инициализация драйвера i2c для BME280
-    status = bme280_driver_init(bme280, address_new);
+    // status = bme280_driver_init(bme280, address_new);
+    status = w_datchik_init(bme280, address_new);
 
     // Индикация _init и ready
     platform_led_set(bme280->sensor._init && bme280->sensor.ready);
@@ -580,7 +584,8 @@ void tm_bme280_handle(void) {
     bme280_status_t status = BME280_OK;
     // Необходимо Инициализировать датчик?
     if (telemetry_needs_init_bme)
-        status = bme280_driver_init(bme280, bme280->i2c->address);
+        //status = bme280_driver_init(bme280, bme280->i2c->address);
+        status = w_datchik_init(bme280, bme280->i2c->address);
     
     // Структура с данными
     bme280_sample_t sample;
