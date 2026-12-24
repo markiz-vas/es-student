@@ -133,6 +133,9 @@ bool weather_init(void *ui, void *bme_sensor, void *pif_time, uint32_t period_ms
 
     // Всё прошло хорошо
     return true;
+
+    
+    bme280_init(NULL);
 }
 
 // Функция для суперцикла, чтобы запустить измерения датчика на экране
