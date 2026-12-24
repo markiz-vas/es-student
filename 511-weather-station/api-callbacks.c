@@ -68,7 +68,7 @@ bool api_init(void *context) {
     bme280 = &middleware2->bme280;
 
     // Тестируем успешное подключение драйвера к нужному нам датчику bme280
-    if (!bme280_bus_test(bme280)) {
+    if (!w_datchik_bus_test(bme280)) {
         return false;
     }
 
@@ -312,7 +312,7 @@ static void bme_id(const command_t *command) {
     // Если нет аргументов
     if (command->argc == 0) {
         // Проверка id
-        status = bme280_check_id(&bme280->sensor);
+        status = w_datchik_check_id(&bme280->sensor);
 
 
         // Индикация _init и ready
@@ -362,7 +362,7 @@ static void read_regs(const command_t *command) {
     uint8_t buffer[MAX_BUFFER];
 
     // Чтение значений в буфер
-    status = bme280_read_reg(&bme280->sensor, reg, buffer, count);
+    status = w_datchik_read_reg(&bme280->sensor, reg, buffer, count);
 
     // Индикация _init и ready
     platform_led_set(bme280->sensor._init && bme280->sensor.ready);
@@ -416,7 +416,7 @@ static void write_reg(const command_t *command) {
     }
 
     // Чтение значений в буфер
-    status = bme280_write_reg(&bme280->sensor, reg, value);
+    status = w_datchik_write_reg(&bme280->sensor, reg, value);
 
     // Индикация _init и ready
     platform_led_set(bme280->sensor._init && bme280->sensor.ready);
@@ -440,7 +440,7 @@ static void bme_raw(const command_t *command) {
     // Если нет аргументов
     if (command->argc == 0) {
         // Измерение в кодах АЦП
-        status = bme280_measure_raw(&bme280->sensor, &raw);
+        status = w_datchik_measure_raw(&bme280->sensor, &raw);
 
         // Индикация _init и ready
         platform_led_set(bme280->sensor._init && bme280->sensor.ready);
@@ -512,7 +512,7 @@ static void measure(const command_t *command) {
     // if (command->argc == 1) {
     if (flag) {
         // Измерение в кодах АЦП
-        status = bme280_measure(&bme280->sensor, &sample);
+        status = w_datchik_measure(&bme280->sensor, &sample);
 
         // Индикация _init и ready
         platform_led_set(bme280->sensor._init && bme280->sensor.ready);
@@ -591,7 +591,7 @@ void tm_bme280_handle(void) {
     bme280_sample_t sample;
     // Опрос датчика (получение результатов)
     if (status == BME280_OK)
-        status = bme280_measure(&bme280->sensor, &sample);
+        status = w_datchik_measure(&bme280->sensor, &sample);
 
     // Если статус неудача, то на следующем опросе телеметрии инициализация датчика
     telemetry_needs_init_bme = status != BME280_OK;
@@ -981,6 +981,7 @@ const api_command_t api_commands[] = {
     {"read_regs"        , "<register> <count>"          , read_regs         },  // Прочитать байты из регистра <register> в количестве <count>
     {"write_reg"        , "<register> <value>"          , write_reg         },  // Записать один байт <value> в регистр <register>
     {"bme_raw"          , "raw T, P and H"              , bme_raw           },  // Измеряет температура, давление, влажность в кодах АЦП
+    // Старая команда, нужно будет переписать
     {"measure"          , "T, P and H"                  , measure           },  // Измеряет температура, давление, влажность в Цельсиях, Паскалях, % влажности
     {"bme_tm"           , "<period_ms>"                 , bme_tm            },  // Запуск телеметрии датчика BME280 <period_ms> (мс, милисекунды, 10-3)
     /// ILI9341 /// п4.3.1 ///

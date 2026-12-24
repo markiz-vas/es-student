@@ -76,7 +76,8 @@ int main(void) {
     // Инициализация (отрисовка) окна на дисплее
     ui_init(&screen, &middleware->display, "markiz-vas");
 
-
+    // Инициализация метеостанции (1000 ms)
+    weather_init(&screen, &middleware->bme280, &pif->time, 1000);
 
 
 
@@ -100,6 +101,9 @@ int main(void) {
             puts("ERR_ARGS");   // Если слишком много аргументов - вернуть ошибку
         }
         //if (command == NULL) continue;
+
+        // Функция для суперцикла, чтобы запустить измерения датчика на экране
+        weather_handle();
 
         // Функция для суперцикла, чтобы выводить время и дату
         tm_datetime_handle();
