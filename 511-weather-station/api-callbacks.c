@@ -493,7 +493,7 @@ static void print_sample(bme280_status_t status, const bme280_sample_t *sample) 
 }
 
 // Измеряет температура, давление, влажность в Цельсиях, Паскалях, % влажности
-static void measure(const command_t *command) {
+static void measure_old(const command_t *command) {
     // без аргументов вызвать bme280_measure(), иначе BME280_BAD_ARGUMENT
     // напечатать результат через print_sample()
 
@@ -946,6 +946,47 @@ void tm_datetime_handle(void) {
 /// TASK 5.1.1 /// TIMER /// END ///
 
 
+/// TASK 5.1.1 /// WEATHER /// BEGIN ///
+// Возвращает последние измерения температуры, давления, влажности в Цельсиях, mm ртутного столба, % влажности
+static void cmd_measure(const command_t *command) {
+
+    // Проверка на отсутствие аргументов (argc > 1) - запрет вычислений
+    if (command->argc != 0) {
+        puts("ERR_ARGS");
+        return;
+    }
+
+    // Возвращаем последние показания
+    weather_sample_t data = get_weather_measure();
+
+    // Получаем значение температуры
+    int32_t t = data.temperature_deci_c;
+    uint32_t magnitude = (uint32_t)(t < 0 ? -(int64_t)t : t);
+    // Получаем значение давления
+    uint32_t p = data.pressure_mm_hg;
+    // Получаем значение влажности
+    uint32_t h = data.humidity_deci_pct;
+
+    // Датчик не запускался
+    if (p == 0 || h == 0) {
+        puts("ERR_SENSOR");
+        return;
+    }
+    
+    // Печать показателей
+    printf("OK %s%" PRIu32 ".%01" PRIu32 " C, %" PRIu32 " mm Hg, %" PRIu32 ".%01" PRIu32 " %%RH\n",
+            t < 0 ? "-" : "", magnitude/10, magnitude%10, p, h/10, h%10);
+
+    /// ТЕОРИЯ п4.2.3 ///
+    //  Знак температуры печатается отдельно, а делится модуль значения. 
+    //  Иначе при температуре от −1 до 0 °C целая часть станет нулём и минус потеряется.
+
+    // Должна быть следующая печать
+    // "OK 27.3 C, 747 mm Hg, 24.5 %RH"
+    // Температура должна быть от −40 до 85 °C, давление от 600 до 850 мм рт. ст., влажность от 0 до 100 %.
+}
+/// TASK 5.1.1 /// WEATHER /// END ///
+
 
 
 // Печатаем информацию о приборе и проекте (info)
@@ -981,8 +1022,7 @@ const api_command_t api_commands[] = {
     {"read_regs"        , "<register> <count>"          , read_regs         },  // Прочитать байты из регистра <register> в количестве <count>
     {"write_reg"        , "<register> <value>"          , write_reg         },  // Записать один байт <value> в регистр <register>
     {"bme_raw"          , "raw T, P and H"              , bme_raw           },  // Измеряет температура, давление, влажность в кодах АЦП
-    // Старая команда, нужно будет переписать
-    {"measure"          , "T, P and H"                  , measure           },  // Измеряет температура, давление, влажность в Цельсиях, Паскалях, % влажности
+    {"measure_old"      , "T, P and H old"              , measure_old       },  // Измеряет температура, давление, влажность в Цельсиях, Паскалях, % влажности
     {"bme_tm"           , "<period_ms>"                 , bme_tm            },  // Запуск телеметрии датчика BME280 <period_ms> (мс, милисекунды, 10-3)
     /// ILI9341 /// п4.3.1 ///
     {"disp_test_bus"    , "check SPI connection"        , test_bus_command  },  // Тестирование смены ориентации экрана ili9341 (без аргументов)
@@ -995,6 +1035,8 @@ const api_command_t api_commands[] = {
     {"disp_rect"        , "<x> <y> <w> <h> <color>"     , rect_command      },  // Отрисовать прямоугольник (заливка) // Четыре аргумента x,y,a,b длиной до 5 символов и цвет (tail) формата 0xFFFFFF 
     {"disp_frect"       , "<x> <y> <w> <h> <color>"     , fill_command      },  // Отрисовать прямоугольник (контур) // Четыре аргумента x,y,a,b длиной до 5 символов и цвет (tail) формата 0xFFFFFF 
     {"disp_text"        , "<x> <y> <fg> <bg> \"<text>\"", text_command      },  // Вывод текста // Обязательны 5 аргументов. x,y длиной до 5 символов; цвет текста fg и фона bg в формате 0xFFFFFF; текст (не пустой и в кавычках "")
+    /// WEATHER /// п5.1.1 ///
+    {"measure"          , "Last T, P and H"             , cmd_measure       },  // Возвращает последние измерения температуры, давления, влажности в Цельсиях, mm ртутного столба, % влажности
     /// TIMER /// п5.1.1 ///
     {"time_set"         , "time_set YYYY-MM-DD HH:MM:SS", time_set          },  // Установить дату и время. // Обязательны 2 аргумента. date и time формата ####-##-## и ##:##:##
     {"time_tm"          , "<period_ms>"                 , time_tm           },  // Запуск телеметрии вывода времени и даты <period_ms> (мс, милисекунды, 10-3)

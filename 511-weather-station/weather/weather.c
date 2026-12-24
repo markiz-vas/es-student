@@ -96,7 +96,7 @@ static const time_pif_t *time = NULL;
 static uint32_t period_weather_ms = 0;  // Период опроса   (мс, милисекунды, 10-3)
 static uint64_t next_weather_poll_us;   // Следующий опрос (мкс, микросекунды, 10-6)
 
-// Структура с данными
+// Структура с данными (последние показания)
 static weather_sample_t weather_sample = {0};
 
 
@@ -118,6 +118,7 @@ bool weather_init(void *ui, void *bme_sensor, void *pif_time, uint32_t period_ms
     if (!is_init) {
         // Сначала пробуем инициализировать значением по умолчанию
         bme280_status_t status = bme280_driver_init(bme280, bme280->i2c->address);
+        status = bme280_init(&bme280->sensor); // Не знаю зачем, но без этого проверка не проходит
         // В случае ошибки - выход 
         if (status != BME280_OK) return false;
     }
@@ -133,9 +134,6 @@ bool weather_init(void *ui, void *bme_sensor, void *pif_time, uint32_t period_ms
 
     // Всё прошло хорошо
     return true;
-
-    
-    bme280_init(NULL);
 }
 
 // Функция для суперцикла, чтобы запустить измерения датчика на экране
@@ -168,6 +166,14 @@ void weather_handle(void) {
 
     // Отрисовка получившихся измерений
     ui_draw_measurements(screen_ui, &weather_sample);
+}
+
+// Возвращает структуру с последними измерениями
+weather_sample_t get_weather_measure(void) {
+//void get_weather_measure(weather_sample_t *out) {
+    //if (out == NULL) return;
+    //out = &weather_sample;
+    return weather_sample;
 }
 
 /// WEATHER /// END ///

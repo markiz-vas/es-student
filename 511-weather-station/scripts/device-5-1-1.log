@@ -1,0 +1,44 @@
+задание: 5.1.1
+проект: 511-weather-station
+устройство: 2e8a:000a
+серийный номер: E6614104034E9E2F
+порт: COM3
+начало: 2026-12-25T01:25:01
+   0.000 --> version
+   0.000 <-- version
+   0.000 <-- OK 511-weather-station
+   0.000 --> help
+   0.000 <-- help
+   0.000 <-- help             list of commands
+   0.000 <-- info             device passport
+   0.000 <-- version          show firmware name
+   0.016 <-- bme_init         [address]
+   0.016 <-- bme_id           check chip ID
+   0.016 <-- read_regs        <register> <count>
+   0.016 <-- write_reg        <register> <value>
+   0.016 <-- bme_raw          raw T, P and H
+   0.016 <-- measure_old      T, P and H old
+   0.016 <-- bme_tm           <period_ms>
+   0.016 <-- disp_test_bus    check SPI connection
+   0.016 <-- disp_id          read controller ID
+   0.016 <-- disp_size        show screen size
+   0.016 <-- disp_backlight   <0|1>
+   0.016 <-- disp_screen      <color>
+   0.016 <-- disp_px          <x> <y> <color>
+   0.016 <-- disp_line        <x0> <y0> <x1> <y1> <color>
+   0.016 <-- disp_rect        <x> <y> <w> <h> <color>
+   0.016 <-- disp_frect       <x> <y> <w> <h> <color>
+   0.016 <-- disp_text        <x> <y> <fg> <bg> "<text>"
+   0.016 <-- measure          Last T, P and H
+   0.016 <-- time_set         time_set YYYY-MM-DD HH:MM:SS
+   0.016 <-- time_tm          <period_ms>
+   0.421 --> measure 1
+   0.421 <-- measure 1
+   0.421 <-- ERR_ARGS
+   0.421 --> measure
+   0.421 <-- measure
+   0.421 <-- OK 26.4 C, 758 mm Hg, 33.2 %RH
+   0.437 --> time_set 2026-12-09 16:20:30
+   0.437 <-- time_set 2026-12-09 16:20:30
+   0.437 <-- OK
+   0.437 Проверка 5.1.1 пройдена

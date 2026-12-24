@@ -39,5 +39,8 @@ bool weather_init(void *ui, void *bme_sensor, void *pif_time, uint32_t period_ms
 // Функция для суперцикла, чтобы запустить измерения датчика на экране
 void weather_handle(void);
 
+// Возвращает структуру с последними измерениями
+weather_sample_t get_weather_measure(void);
+
 /// WEATHER /// END ///
     
